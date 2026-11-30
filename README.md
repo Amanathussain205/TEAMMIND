@@ -22,10 +22,15 @@ With the virtual environment activated, from the project root:
 | Task | Command |
 |---|---|
 | Build the index (first time, or after corpus changes) | `python -m app.ingestion.indexer --reset` |
-| Run all tests (isolation + API) | `pytest` |
+| Run all tests (isolation + API + judge scoring) | `pytest` |
 | Start the API | `uvicorn app.main:app --reload` |
 | Ask 5 sample questions per team | `python -m app.rag.chain` |
-| Run the starter evaluation | `python -m eval.run_eval` |
+| Run the evaluation (RAG + LLM judge) | `python -m eval.run_eval` |
+| Run the evaluation without the judge (free, plain-code checks) | `python -m eval.run_eval --no-judge` |
+| Re-grade saved answers with the judge (no RAG calls) | `python -m eval.run_eval --regrade eval/results/<file>.json` |
+| Check the judge on one example | `python -m eval.judge` |
+
+The judge model is `JUDGE_MODEL` in `.env` (empty means `LLM_MODEL`). Results are saved to `eval/results/`.
 
 Open http://127.0.0.1:8000/docs, click **Authorize** and log in as a demo user. All demo users share `DEMO_PASSWORD` from `.env` (default `teammind-demo`):
 
@@ -50,7 +55,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
 | `app/security` | Sanitizer, LLM guard, output validator (Phase 4) |
 | `baselines` | Generic LLM and RAG-only baselines, frozen at v0.2 |
-| `eval` | Judges and runner (Phase 5); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
+| `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness + faithfulness); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
 | `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |
 | `docs` | Non-code project documents: dataset fact register, readable question lists (never ingested) |
 | `frontend` | React + TypeScript website (Vite, Tailwind CSS, shadcn/ui), from January |
