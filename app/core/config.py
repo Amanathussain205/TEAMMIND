@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     openai_api_key: str
     llm_model: str
     embedding_model: str = "text-embedding-3-small"
+    # Model for the eval LLM judge (eval/judge.py). Empty means: use llm_model.
+    judge_model: str | None = None
 
     jwt_secret: str
     jwt_expire_minutes: int = 480
