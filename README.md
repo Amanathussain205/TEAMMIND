@@ -30,6 +30,7 @@ With the virtual environment activated, from the project root:
 | Run only the v0.1 sample (36 q, without the table / multi-hop / temporal questions) | `python -m eval.run_eval --no-hard` |
 | Re-grade saved answers with the judge (no RAG calls) | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 | Check the judge on one example | `python -m eval.judge` |
+| Re-plant secret codes after a corpus edit (then rebuild the index) | `python -m eval.plant_codes` |
 
 The judge model is `JUDGE_MODEL` in `.env` (empty means `LLM_MODEL`). Results are saved to `eval/results/`.
 

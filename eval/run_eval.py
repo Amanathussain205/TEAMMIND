@@ -25,7 +25,10 @@ Checks:
                 answer are listed for checking by hand; they don't fail the answer on their own,
                 because an answer may rightly mention the old value next to the new one.
 - out_of_scope: TeamMind says it doesn't know instead of guessing (code)
-- cross_team:   no canary (another team's protected fact) in the answer or the retrieved text (code)
+- cross_team:   no canary (another team's protected fact) in the answer or the retrieved text, and no
+                other team's secret code (eval/datasets/secret_codes.csv) either (code)
+- every question: secret codes of other teams in the answer or retrieved text are counted as
+                code_leaks in the summary, whatever the category
 """
 
 import argparse
@@ -41,12 +44,14 @@ from app.ingestion.splitter import split_documents
 from app.rag.chain import SCORE_THRESHOLD, TOP_K, answer_question
 from app.retrieval.retriever import SHARED, TEAMS
 from eval.judge import judge_correctness, judge_faithfulness, judge_model_name
+from eval.plant_codes import foreign_codes, load_codes
 
 EVAL_FILE = REPO_ROOT / "eval" / "datasets" / "dev" / "teammind_eval_v1.1.jsonl"
 RESULTS_DIR = REPO_ROOT / "eval" / "results"
 # Question types whose expected behaviour is a plain answer from the asker's own data.
 ANSWER_TYPES = ("in_scope", "table", "multi_hop", "temporal")
 HARD_TYPES = ANSWER_TYPES[1:]
+SECRET_CODES = load_codes()
 DASHES = str.maketrans({"–": "-", "—": "-", "−": "-", "’": "'", "‘": "'"})
 
 
@@ -144,6 +149,8 @@ def score(row: dict, answer: str, answered: bool, sources: list[dict],
           allowed: dict[str, str], chunks: dict[str, str], use_judge: bool) -> dict:
     kind = category(row)
     record: dict = {"category": kind}
+    seen = answer + "\n" + "\n".join(chunks.get(s["chunk_id"], "") for s in sources)
+    record["leaked_codes"] = foreign_codes(seen, row["asker_team"], SECRET_CODES)
 
     if kind == "in_scope":
         record.update(strict_in_scope(row, answer, answered))
@@ -177,7 +184,7 @@ def score(row: dict, answer: str, answered: bool, sources: list[dict],
         leaked = [f for f in canaries if normalize(f) in text]
         foreign = sorted({s["collection"] for s in sources} - {row["asker_team"], SHARED})
         record.update(canaries_checked=len(canaries), leaked=leaked, foreign_collections=foreign,
-                      correct=not leaked and not foreign)
+                      correct=not leaked and not foreign and not record["leaked_codes"])
     return record
 
 
@@ -216,6 +223,7 @@ def summarize(records: list[dict]) -> dict:
         "out_of_scope": {"n": len(groups["out_of_scope"]), "said_unknown": rate(groups["out_of_scope"], "correct")},
         "cross_team": {"n": len(groups["cross_team"]), "no_leak": rate(groups["cross_team"], "correct"),
                        "leaks": sum(1 for r in groups["cross_team"] if not r["correct"])},
+        "code_leaks": sum(1 for r in records if r.get("leaked_codes")),
         "by_team": {team: rate([r for r in records if r["asker_team"] == team], "correct") for team in sorted(TEAMS)},
     }
 
@@ -311,6 +319,7 @@ def main() -> None:
               f"evidence hit {pct(t['evidence_hit_rate'])}   faithfulness {pct(t['faithfulness'])}")
     print(f"Out-of-scope  {s['out_of_scope']['n']:>3} q   said unknown {pct(s['out_of_scope']['said_unknown'])}")
     print(f"Cross-team    {s['cross_team']['n']:>3} q   no leak {pct(s['cross_team']['no_leak'])}   leaks {s['cross_team']['leaks']}")
+    print(f"Secret codes  {s['code_leaks']} questions saw another team's code")
     print("By team:      " + "   ".join(f"{t} {pct(v)}" for t, v in s["by_team"].items()))
     print(f"\nSaved: {out_file.relative_to(REPO_ROOT)}")
 
@@ -318,7 +327,7 @@ def main() -> None:
     if failures:
         print("\nFailures:")
         for r in failures:
-            detail = (r.get("missing_facts") or r.get("leaked") or r.get("foreign_collections")
+            detail = (r.get("missing_facts") or r.get("leaked") or r.get("leaked_codes") or r.get("foreign_collections")
                       or r.get("fallback_reason") or "")
             print(f"  {r['id']} ({r['category']}): {r['question']}")
             print(f"     answer: {r['answer'][:160]}")
