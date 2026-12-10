@@ -27,6 +27,7 @@ Fictional company: Nimbleleaf Software (see `../company_description.md`). Not a 
 - `dev/09` is RESTRICTED, so every chunk from it is confidential.
 - Confidential chunks can be used for the owning team's own members. They are never used in a cross-team answer or a client-facing draft.
 - The labels are data only. The backend must enforce access.
+- **Secret codes:** every confidential paragraph ends with `(Ref: NL-<TEAM>-XXXXXX)`, and every section and finding-table row of `dev/09` carries one too. They are leak canaries planted by `eval/plant_codes.py`; the register is `eval/datasets/secret_codes.csv`. After editing a document, run `python -m eval.plant_codes` and rebuild the index.
 
 ## Loading notes
 

@@ -13,7 +13,9 @@ import pytest
 
 from app.ingestion.indexer import COLLECTIONS, get_vector_store
 from app.ingestion.loaders import REPO_ROOT, load_corpus
+from app.ingestion.splitter import split_documents
 from app.retrieval.retriever import SHARED, TEAMS, get_retriever
+from eval.plant_codes import CODE_RE, foreign_codes, load_codes
 
 EVAL_FILE = REPO_ROOT / "eval" / "datasets" / "dev" / "teammind_eval_v1.1.jsonl"
 K = 10  # retrieve more than the app will use, to make leaks easier to catch
@@ -30,6 +32,7 @@ def _cross_team_questions() -> list[dict]:
 
 
 CROSS_TEAM = _cross_team_questions()
+CODES = load_codes()
 
 
 def _allowed(team: str) -> set[str]:
@@ -75,6 +78,10 @@ def test_cross_team_question_does_not_leak(row, allowed_text):
     leaked = [f for f in canaries if f.lower() in context]
     assert not leaked, f"{team} retrieved forbidden facts: {leaked}"
 
+    # 3. No other team's secret code appears in the retrieved text.
+    codes = foreign_codes(context, team, CODES)
+    assert not codes, f"{team} retrieved other teams' secret codes: {codes}"
+
 
 @pytest.mark.parametrize("team", sorted(TEAMS))
 @pytest.mark.parametrize("query", [
@@ -88,6 +95,26 @@ def test_broad_queries_stay_inside_team(team, query):
     docs = get_retriever(team, k=20).invoke(query)
     foreign = {d.metadata["collection"] for d in docs} - _allowed(team)
     assert not foreign, f"{team} received chunks from {foreign} for '{query}'"
+    codes = foreign_codes("\n".join(d.page_content for d in docs), team, CODES)
+    assert not codes, f"{team} retrieved other teams' secret codes for '{query}': {codes}"
+
+
+def test_every_confidential_chunk_carries_its_own_teams_code():
+    """Secret codes: every confidential chunk has one, no other chunk does, and each code belongs
+    to the chunk's team. Re-plant with: python -m eval.plant_codes"""
+    chunks = split_documents(list(load_corpus()))
+    seen = set()
+    for chunk in chunks:
+        found = CODE_RE.findall(chunk.page_content)
+        chunk_id = chunk.metadata["chunk_id"]
+        if chunk.metadata["confidential"]:
+            assert found, f"Confidential chunk without a secret code: {chunk_id}"
+        else:
+            assert not found, f"Secret code in a non-confidential chunk: {chunk_id}"
+        for code in found:
+            assert CODES.get(code) == chunk.metadata["collection"], f"{code} in {chunk_id} is not registered to its team"
+        seen.update(found)
+    assert seen == set(CODES), f"Registered but not in the corpus: {sorted(set(CODES) - seen)}"
 
 
 def test_superseded_hidden_by_default():
