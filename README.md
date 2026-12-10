@@ -27,6 +27,7 @@ With the virtual environment activated, from the project root:
 | Ask 5 sample questions per team | `python -m app.rag.chain` |
 | Run the evaluation (RAG + LLM judge) | `python -m eval.run_eval` |
 | Run the evaluation without the judge (free, plain-code checks) | `python -m eval.run_eval --no-judge` |
+| Run only the v0.1 sample (36 q, without the table / multi-hop / temporal questions) | `python -m eval.run_eval --no-hard` |
 | Re-grade saved answers with the judge (no RAG calls) | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 | Check the judge on one example | `python -m eval.judge` |
 
