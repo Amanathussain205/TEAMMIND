@@ -30,9 +30,10 @@ With the virtual environment activated, from the project root:
 | Run only the v0.1 sample (36 q, without the table / multi-hop / temporal questions) | `python -m eval.run_eval --no-hard` |
 | Re-grade saved answers with the judge (no RAG calls) | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 | Check the judge on one example | `python -m eval.judge` |
+| Final evaluation with the final judge (thesis results) | `python -m eval.run_eval --final` |
 | Re-plant secret codes after a corpus edit (then rebuild the index) | `python -m eval.plant_codes` |
 
-The judge model is `JUDGE_MODEL` in `.env` (empty means `LLM_MODEL`). Results are saved to `eval/results/`.
+The judge runs on Claude through OpenRouter (`JUDGE_PROVIDER=openrouter`, `OPENROUTER_API_KEY`): `JUDGE_MODEL` (Sonnet 5.5) for development runs, `FINAL_JUDGE_MODEL` (Opus 5.5) with `--final`. Opus is locked in code until `ALLOW_OPUS=true` is set in `.env`; keep it `false` until the final evaluation (April/May 2027). Results are saved to `eval/results/`; a regraded file is named after its judge, e.g. `<file>_regraded_claude-sonnet-5.5.json`.
 
 Open http://127.0.0.1:8000/docs, click **Authorize** and log in as a demo user. All demo users share `DEMO_PASSWORD` from `.env` (default `teammind-demo`):
 

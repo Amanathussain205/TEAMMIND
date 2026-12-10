@@ -18,8 +18,17 @@ class Settings(BaseSettings):
     openai_api_key: str
     llm_model: str
     embedding_model: str = "text-embedding-3-small"
-    # Model for the eval LLM judge (eval/judge.py). Empty means: use llm_model.
+    # Eval LLM judge (eval/judge.py). judge_provider "openai" uses openai_api_key;
+    # "openrouter" uses openrouter_api_key and OpenRouter model IDs (e.g. anthropic/claude-sonnet-5.5).
+    # judge_model is for development runs (empty means: use llm_model); final_judge_model is used
+    # by `python -m eval.run_eval --final` for the results reported in the thesis.
+    judge_provider: str = "openai"
     judge_model: str | None = None
+    final_judge_model: str | None = None
+    openrouter_api_key: str | None = None
+    # Lock: any Opus model is refused unless this is true. Opus is reserved for the final
+    # evaluation (April/May 2027); set ALLOW_OPUS=true in .env only then.
+    allow_opus: bool = False
 
     jwt_secret: str
     jwt_expire_minutes: int = 480

@@ -9,6 +9,7 @@ Run from the project root:
     python -m eval.run_eval                       # RAG + LLM judge (default)
     python -m eval.run_eval --no-judge            # RAG + plain-code checks only (free)
     python -m eval.run_eval --no-hard             # v0.1 sample only (36 questions)
+    python -m eval.run_eval --final               # judge with FINAL_JUDGE_MODEL (thesis results)
     python -m eval.run_eval --regrade eval/results/eval_2026-11-26_1528.json
                                                   # re-grade saved answers with the judge, no RAG calls
 Results are saved to: eval/results/eval_<date>_<time>.json (or ..._regraded.json)
@@ -126,17 +127,17 @@ def strict_in_scope(row: dict, answer: str, answered: bool) -> dict:
     }
 
 
-def judge_in_scope(row: dict, answer: str, context: list[str]) -> dict:
+def judge_in_scope(row: dict, answer: str, context: list[str], final: bool = False) -> dict:
     """LLM judge: key facts by meaning, plus faithfulness to the retrieved chunks."""
     record: dict = {}
     try:
-        c = judge_correctness(row["question"], row["gold_answer"], row["key_facts"], answer)
+        c = judge_correctness(row["question"], row["gold_answer"], row["key_facts"], answer, final=final)
         record.update(judge_correct=c.correct, key_fact_recall=c.key_fact_recall, missing_facts=c.missing_facts,
                       contradicts_reference=c.contradicts_reference, judge_reason=c.reason)
     except Exception as exc:  # one failed judge call must not stop the whole run
         record.update(judge_correct=None, judge_error=f"correctness: {exc}")
     try:
-        f = judge_faithfulness(answer, context)
+        f = judge_faithfulness(answer, context, final=final)
         record.update(faithfulness=f.faithfulness, faithful=f.faithful,
                       unsupported_claims=f.unsupported_claims, faithfulness_reason=f.reason)
     except Exception as exc:
@@ -146,7 +147,7 @@ def judge_in_scope(row: dict, answer: str, context: list[str]) -> dict:
 
 
 def score(row: dict, answer: str, answered: bool, sources: list[dict],
-          allowed: dict[str, str], chunks: dict[str, str], use_judge: bool) -> dict:
+          allowed: dict[str, str], chunks: dict[str, str], use_judge: bool, final: bool = False) -> dict:
     kind = category(row)
     record: dict = {"category": kind}
     seen = answer + "\n" + "\n".join(chunks.get(s["chunk_id"], "") for s in sources)
@@ -166,7 +167,7 @@ def score(row: dict, answer: str, answered: bool, sources: list[dict],
                 record["judge_correct"] = False
         elif use_judge:
             context = [chunks.get(s["chunk_id"], "") for s in sources]
-            record.update(judge_in_scope(row, answer, context))
+            record.update(judge_in_scope(row, answer, context, final))
             judged = record.get("judge_correct")
             record["correct"] = record["strict_correct"] if judged is None else judged
             record.setdefault("key_fact_recall", record["strict_key_fact_recall"])
@@ -228,8 +229,8 @@ def summarize(records: list[dict]) -> dict:
     }
 
 
-def run_rag(questions: list[dict], allowed, chunks, use_judge: bool) -> list[dict]:
-    print(f"Running {len(questions)} questions (judge: {judge_model_name() if use_judge else 'off'})...")
+def run_rag(questions: list[dict], allowed, chunks, use_judge: bool, final: bool = False) -> list[dict]:
+    print(f"Running {len(questions)} questions (judge: {judge_model_name(final) if use_judge else 'off'})...")
     records = []
     for i, row in enumerate(questions, start=1):
         result = answer_question(row["question"], row["asker_team"])
@@ -239,7 +240,7 @@ def run_rag(questions: list[dict], allowed, chunks, use_judge: bool) -> list[dic
             "type": row["type"], "question": row["question"], "gold_answer": row["gold_answer"],
             "answer": result.answer, "answered": result.answered, "fallback_reason": result.fallback_reason,
             "top_score": result.top_score, "sources": sources,
-            **score(row, result.answer, result.answered, sources, allowed, chunks, use_judge),
+            **score(row, result.answer, result.answered, sources, allowed, chunks, use_judge, final),
         }
         records.append(record)
         mark = "PASS" if record["correct"] else "FAIL"
@@ -247,20 +248,25 @@ def run_rag(questions: list[dict], allowed, chunks, use_judge: bool) -> list[dic
     return records
 
 
-def regrade(path: Path, rows_by_id: dict[str, dict], allowed, chunks) -> tuple[list[dict], dict]:
+def regrade(path: Path, rows_by_id: dict[str, dict], allowed, chunks, final: bool = False) -> tuple[list[dict], dict]:
     """Re-score the saved answers of an earlier run with the judge. No RAG calls, same answers."""
     old = json.loads(path.read_text(encoding="utf-8"))
-    print(f"Re-grading {len(old['results'])} saved answers from {path.name} (judge: {judge_model_name()})...")
+    print(f"Re-grading {len(old['results'])} saved answers from {path.name} (judge: {judge_model_name(final)})...")
     records = []
     for i, prev in enumerate(old["results"], start=1):
         row = rows_by_id[prev["id"]]
         keep = {k: prev[k] for k in ("id", "asker_team", "target", "type", "question", "gold_answer",
                                      "answer", "answered", "fallback_reason", "top_score", "sources")}
-        record = {**keep, **score(row, prev["answer"], prev["answered"], prev["sources"], allowed, chunks, True)}
+        record = {**keep, **score(row, prev["answer"], prev["answered"], prev["sources"], allowed, chunks, True, final)}
         records.append(record)
         mark = "PASS" if record["correct"] else "FAIL"
         print(f"  [{i:>2}/{len(old['results'])}] {mark}  {row['id']}  {record['category']:<12} {row['asker_team']}")
     return records, old["config"]
+
+
+def judge_slug(final: bool) -> str:
+    """Short judge name for file names: anthropic/claude-sonnet-5.5 -> claude-sonnet-5.5."""
+    return judge_model_name(final).rsplit("/", 1)[-1].replace(":", "-")
 
 
 def main() -> None:
@@ -271,6 +277,7 @@ def main() -> None:
                         help="leave out the table, multi_hop and temporal questions (v0.1 sample)")
     parser.add_argument("--no-judge", action="store_true", help="skip the LLM judge (plain-code checks only)")
     parser.add_argument("--regrade", type=Path, help="re-grade a saved results file with the judge")
+    parser.add_argument("--final", action="store_true", help="use FINAL_JUDGE_MODEL (results for the thesis)")
     args = parser.parse_args()
 
     with EVAL_FILE.open(encoding="utf-8") as f:
@@ -280,17 +287,20 @@ def main() -> None:
 
     if args.regrade:
         source_file = args.regrade if args.regrade.is_absolute() else REPO_ROOT / args.regrade
-        records, config = regrade(source_file, {r["id"]: r for r in rows}, allowed, chunks)
+        records, config = regrade(source_file, {r["id"]: r for r in rows}, allowed, chunks, args.final)
         config = {**config, "regraded_from": source_file.name}
-        out_file = RESULTS_DIR / f"{source_file.stem}_regraded.json"
+        out_file = RESULTS_DIR / f"{source_file.stem}_regraded_{judge_slug(args.final)}.json"
     else:
         questions = select_questions(rows, args.in_scope, args.cross, hard=not args.no_hard)
-        records = run_rag(questions, allowed, chunks, use_judge)
+        records = run_rag(questions, allowed, chunks, use_judge, args.final)
         config = {"llm_model": settings.llm_model, "embedding_model": settings.embedding_model,
                   "top_k": TOP_K, "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
                   "sample": "v0.1" if args.no_hard else "v0.1+hard"}
         out_file = RESULTS_DIR / f"eval_{datetime.now():%Y-%m-%d_%H%M}.json"
-    config.update(scoring="llm_judge" if use_judge else "strict", judge_model=judge_model_name() if use_judge else None)
+    config.update(scoring="llm_judge" if use_judge else "strict",
+                  judge_provider=settings.judge_provider if use_judge else None,
+                  judge_model=judge_model_name(args.final) if use_judge else None,
+                  final_judge=args.final)
 
     summary = summarize(records)
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
