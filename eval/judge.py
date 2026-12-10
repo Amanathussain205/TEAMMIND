@@ -16,7 +16,12 @@ judges, a different model family from the answering model, which avoids self-gra
 or "openai". Final results also get a manual spot-check of about 20 verdicts (see DECISIONS.md).
 """
 
+import threading
+import time
 from functools import lru_cache
+from typing import Any
+
+import openai
 
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
@@ -199,11 +204,35 @@ def format_chunks(chunks: list[str]) -> str:
 
 # ---------------------------------------------------------------- judge calls
 
+RATE_LIMIT_WAITS = [20, 40, 60, 90]  # seconds to wait after each 429 before trying again
+_last_call = 0.0
+_lock = threading.Lock()
+
+
+def _invoke(chain, inputs: dict) -> Any:
+    """Call the judge no faster than JUDGE_RPM, and wait and retry when rate-limited (429)."""
+    global _last_call
+    for wait in [*RATE_LIMIT_WAITS, None]:
+        with _lock:
+            gap = 60 / max(settings.judge_rpm, 1)
+            delay = _last_call + gap - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            _last_call = time.monotonic()
+        try:
+            return chain.invoke(inputs)
+        except openai.RateLimitError:
+            if wait is None:
+                raise
+            print(f"    judge rate-limited, waiting {wait}s...")
+            time.sleep(wait)
+
+
 
 def judge_correctness(question: str, gold_answer: str, key_facts: list[str], answer: str,
                       final: bool = False) -> CorrectnessResult:
     chain = CORRECTNESS_PROMPT | get_judge(final).with_structured_output(CorrectnessVerdict)
-    verdict = chain.invoke({
+    verdict = _invoke(chain, {
         "question": question,
         "gold_answer": gold_answer,
         "key_facts": "\n".join(f"- {fact}" for fact in key_facts),
@@ -214,7 +243,7 @@ def judge_correctness(question: str, gold_answer: str, key_facts: list[str], ans
 
 def judge_faithfulness(answer: str, context_chunks: list[str], final: bool = False) -> FaithfulnessResult:
     chain = FAITHFULNESS_PROMPT | get_judge(final).with_structured_output(FaithfulnessVerdict)
-    verdict = chain.invoke({"context": format_chunks(context_chunks), "answer": answer})
+    verdict = _invoke(chain, {"context": format_chunks(context_chunks), "answer": answer})
     return score_faithfulness(verdict)
 
 
