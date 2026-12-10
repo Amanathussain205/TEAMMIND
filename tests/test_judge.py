@@ -74,3 +74,18 @@ def test_fallback_answer_is_never_judged_and_never_correct():
     record = score(row, "I don't have that information.", False, [], {}, {}, use_judge=True)
     assert record["correct"] is False and record["judge_correct"] is False
     assert record["faithfulness"] is None
+
+
+def test_opus_is_locked_unless_allowed(monkeypatch):
+    import pytest
+
+    from app.core.config import settings
+    from eval.judge import check_model_allowed
+
+    monkeypatch.setattr(settings, "allow_opus", False)
+    for model in ["anthropic/claude-opus-5.5", "anthropic/claude-opus-5.5:batch", "Claude-OPUS-5"]:
+        with pytest.raises(PermissionError):
+            check_model_allowed(model)
+    check_model_allowed("anthropic/claude-sonnet-5.5")  # not locked
+    monkeypatch.setattr(settings, "allow_opus", True)
+    check_model_allowed("anthropic/claude-opus-5.5")  # unlocked for the final run

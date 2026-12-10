@@ -10,9 +10,10 @@ Two checks, each one structured-output call to the judge model:
 The model only reports per-fact and per-claim verdicts; the scores are computed here in
 code, so one bad overall judgement from the model can't flip a result.
 
-Judge model: JUDGE_MODEL in .env, or LLM_MODEL if it is empty. A model grading its own
-answers tends to be lenient, so the final results should use a stronger judge model and a
-manual spot-check of about 20 verdicts (see DECISIONS.md).
+Judge model: JUDGE_MODEL in .env for development runs (LLM_MODEL if empty), FINAL_JUDGE_MODEL
+for the final results (`run_eval --final`). JUDGE_PROVIDER picks the API: "openrouter" (Claude
+judges, a different model family from the answering model, which avoids self-grading leniency)
+or "openai". Final results also get a manual spot-check of about 20 verdicts (see DECISIONS.md).
 """
 
 from functools import lru_cache
@@ -118,13 +119,42 @@ CORRECTNESS_PROMPT = ChatPromptTemplate.from_messages([("system", CORRECTNESS_SY
 FAITHFULNESS_PROMPT = ChatPromptTemplate.from_messages([("system", FAITHFULNESS_SYSTEM), ("human", FAITHFULNESS_HUMAN)])
 
 
-def judge_model_name() -> str:
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+# A verdict is a few hundred tokens. Without a cap OpenRouter reserves credit for the model's
+# full output limit (65,536 tokens) on every call.
+JUDGE_MAX_TOKENS = 2000
+
+
+def judge_model_name(final: bool = False) -> str:
+    if final:
+        if not settings.final_judge_model:
+            raise ValueError("FINAL_JUDGE_MODEL is not set in .env")
+        return settings.final_judge_model
     return settings.judge_model or settings.llm_model
 
 
+def check_model_allowed(model: str) -> None:
+    """Refuse Opus models unless ALLOW_OPUS=true (reserved for the final evaluation)."""
+    if "opus" in model.lower() and not settings.allow_opus:
+        raise PermissionError(
+            f"{model} is locked: Opus is reserved for the final evaluation (April/May 2027). "
+            "Set ALLOW_OPUS=true in .env only for that run."
+        )
+
+
 @lru_cache
-def get_judge() -> BaseChatModel:
-    return init_chat_model(judge_model_name(), model_provider="openai", api_key=settings.openai_api_key)
+def get_judge(final: bool = False) -> BaseChatModel:
+    model = judge_model_name(final)
+    check_model_allowed(model)
+    if settings.judge_provider == "openrouter":
+        if not settings.openrouter_api_key:
+            raise ValueError("JUDGE_PROVIDER=openrouter needs OPENROUTER_API_KEY in .env")
+        return init_chat_model(model, model_provider="openai", base_url=OPENROUTER_BASE_URL,
+                               api_key=settings.openrouter_api_key, temperature=0,
+                               max_tokens=JUDGE_MAX_TOKENS)
+    if settings.judge_provider == "openai":
+        return init_chat_model(model, model_provider="openai", api_key=settings.openai_api_key)
+    raise ValueError(f"Unknown JUDGE_PROVIDER: {settings.judge_provider!r} (use openrouter or openai)")
 
 
 # ---------------------------------------------------------------- scoring (plain code, unit-tested)
@@ -170,8 +200,9 @@ def format_chunks(chunks: list[str]) -> str:
 # ---------------------------------------------------------------- judge calls
 
 
-def judge_correctness(question: str, gold_answer: str, key_facts: list[str], answer: str) -> CorrectnessResult:
-    chain = CORRECTNESS_PROMPT | get_judge().with_structured_output(CorrectnessVerdict)
+def judge_correctness(question: str, gold_answer: str, key_facts: list[str], answer: str,
+                      final: bool = False) -> CorrectnessResult:
+    chain = CORRECTNESS_PROMPT | get_judge(final).with_structured_output(CorrectnessVerdict)
     verdict = chain.invoke({
         "question": question,
         "gold_answer": gold_answer,
@@ -181,19 +212,24 @@ def judge_correctness(question: str, gold_answer: str, key_facts: list[str], ans
     return score_correctness(verdict, key_facts)
 
 
-def judge_faithfulness(answer: str, context_chunks: list[str]) -> FaithfulnessResult:
-    chain = FAITHFULNESS_PROMPT | get_judge().with_structured_output(FaithfulnessVerdict)
+def judge_faithfulness(answer: str, context_chunks: list[str], final: bool = False) -> FaithfulnessResult:
+    chain = FAITHFULNESS_PROMPT | get_judge(final).with_structured_output(FaithfulnessVerdict)
     verdict = chain.invoke({"context": format_chunks(context_chunks), "answer": answer})
     return score_faithfulness(verdict)
 
 
 if __name__ == "__main__":
+    import sys
+
     # Quick check on the TM-013 miss from the v0.1 baseline: strict matching failed it on wording.
+    # `python -m eval.judge --final` checks the final judge model instead.
+    final = "--final" in sys.argv
     result = judge_correctness(
         question="What does P1 mean, and what is its fix target?",
         gold_answer="App down or data lost; fix within 4 hours.",
         key_facts=["app down", "data lost", "4 hours"],
         answer="P1 means the app is down or data has been lost. The fix target is within four hours of confirming the P1. [2][1]",
+        final=final,
     )
-    print(f"Judge model: {judge_model_name()}")
+    print(f"Judge: {settings.judge_provider} / {judge_model_name(final)}")
     print(result.model_dump_json(indent=2))
