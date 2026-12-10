@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # Lock: any Opus model is refused unless this is true. Opus is reserved for the final
     # evaluation (April/May 2027); set ALLOW_OPUS=true in .env only then.
     allow_opus: bool = False
+    # Judge calls per minute. New OpenRouter accounts are limited to 20 requests per minute per model.
+    judge_rpm: int = 18
 
     jwt_secret: str
     jwt_expire_minutes: int = 480
