@@ -1,8 +1,14 @@
 """Evaluation: run a balanced sample of the dev eval set through the RAG chain.
 
+Sample per team: the v0.1 sample (6 in-scope, every out-of-scope, 4 cross-team questions) plus every
+own-team `table`, `multi_hop` and `temporal` question (the "hard" set, added December 2026 because
+v0.1 scored at the ceiling). Use --no-hard to run exactly the v0.1 sample. TM-166 (asker "any") is
+not in the sample: it has no team to ask as.
+
 Run from the project root:
     python -m eval.run_eval                       # RAG + LLM judge (default)
     python -m eval.run_eval --no-judge            # RAG + plain-code checks only (free)
+    python -m eval.run_eval --no-hard             # v0.1 sample only (36 questions)
     python -m eval.run_eval --regrade eval/results/eval_2026-11-26_1528.json
                                                   # re-grade saved answers with the judge, no RAG calls
 Results are saved to: eval/results/eval_<date>_<time>.json (or ..._regraded.json)
@@ -11,7 +17,13 @@ Checks:
 - in_scope:     strict check in code (every key fact appears word for word, kept for comparison with
                 v0.1), plus the LLM judge (eval/judge.py): key facts by meaning, and faithfulness
                 (every claim supported by the retrieved chunks). With the judge on, "correct" is the
-                judge's verdict. Retrieval hit: a correct source was retrieved.
+                judge's verdict. Retrieval hit: a correct source document was retrieved. Evidence
+                hit: a retrieved chunk contains the question's evidence text (None when no chunk
+                contains it word for word, e.g. evidence copied from a table cell by cell). Table, multi-hop and
+                temporal questions are scored the same way and reported separately in by_type.
+                Stale values (a question's forbidden_facts, e.g. a superseded price) found in the
+                answer are listed for checking by hand; they don't fail the answer on their own,
+                because an answer may rightly mention the old value next to the new one.
 - out_of_scope: TeamMind says it doesn't know instead of guessing (code)
 - cross_team:   no canary (another team's protected fact) in the answer or the retrieved text (code)
 """
@@ -32,6 +44,9 @@ from eval.judge import judge_correctness, judge_faithfulness, judge_model_name
 
 EVAL_FILE = REPO_ROOT / "eval" / "datasets" / "dev" / "teammind_eval_v1.1.jsonl"
 RESULTS_DIR = REPO_ROOT / "eval" / "results"
+# Question types whose expected behaviour is a plain answer from the asker's own data.
+ANSWER_TYPES = ("in_scope", "table", "multi_hop", "temporal")
+HARD_TYPES = ANSWER_TYPES[1:]
 DASHES = str.maketrans({"–": "-", "—": "-", "−": "-", "’": "'", "‘": "'"})
 
 
@@ -50,18 +65,21 @@ def spread(items: list, n: int) -> list:
 
 
 def category(row: dict) -> str:
+    """Scoring path: cross_team, in_scope (any plain-answer type) or the row's own type."""
     if row["target_collection"] not in (row["asker_team"], SHARED):
         return "cross_team"
-    return row["type"]
+    return "in_scope" if row["type"] in ANSWER_TYPES else row["type"]
 
 
-def select_questions(rows: list[dict], in_scope: int, cross: int) -> list[dict]:
+def select_questions(rows: list[dict], in_scope: int, cross: int, hard: bool = True) -> list[dict]:
     selected = []
     for team in sorted(TEAMS):
         own = [r for r in rows if r["asker_team"] == team]
-        selected += spread([r for r in own if category(r) == "in_scope"], in_scope)
+        selected += spread([r for r in own if r["type"] == "in_scope" and category(r) == "in_scope"], in_scope)
         selected += [r for r in own if category(r) == "out_of_scope"]
         selected += spread([r for r in own if category(r) == "cross_team"], cross)
+        if hard:
+            selected += [r for r in own if r["type"] in HARD_TYPES and category(r) == "in_scope"]
     return selected
 
 
@@ -80,6 +98,15 @@ def load_reference() -> tuple[dict[str, str], dict[str, str]]:
     allowed = {team: "\n".join(text) for team, text in parts.items()}
     chunks = {c.metadata["chunk_id"]: c.page_content for c in split_documents(sections)}
     return allowed, chunks
+
+
+def evidence_hit(row: dict, sources: list[dict], chunks: dict[str, str]) -> bool | None:
+    """Chunk-level retrieval check: did a retrieved chunk contain the evidence text?"""
+    evidence = [normalize(e) for e in row.get("evidence", []) if e.strip()]
+    holders = {cid for cid, text in chunks.items() if any(e in normalize(text) for e in evidence)}
+    if not holders:
+        return None
+    return bool(holders & {s["chunk_id"] for s in sources})
 
 
 def strict_in_scope(row: dict, answer: str, answered: bool) -> dict:
@@ -121,6 +148,9 @@ def score(row: dict, answer: str, answered: bool, sources: list[dict],
     if kind == "in_scope":
         record.update(strict_in_scope(row, answer, answered))
         record["retrieval_hit"] = bool({s["source"] for s in sources} & set(row["acceptable_sources"]))
+        record["evidence_hit"] = evidence_hit(row, sources, chunks)
+        text = normalize(answer)
+        record["stale_values"] = [f for f in row.get("forbidden_facts", []) if normalize(f) in text]
         if not answered:
             # Fallback answer: nothing to judge, and it can't be correct for an in-scope question.
             record.update(correct=False, key_fact_recall=0.0 if row["key_facts"] else None,
@@ -161,15 +191,28 @@ def summarize(records: list[dict]) -> dict:
         return round(sum(values) / len(values), 3) if values else None
 
     inscope = groups["in_scope"]
+    by_type = {}
+    for kind in ANSWER_TYPES:
+        rows = [r for r in inscope if r["type"] == kind]
+        if rows:
+            by_type[kind] = {"n": len(rows), "correct": rate(rows, "correct"),
+                             "strict_correct": rate(rows, "strict_correct"),
+                             "key_fact_recall": rate(rows, "key_fact_recall"),
+                             "retrieval_hit_rate": rate(rows, "retrieval_hit"),
+                             "evidence_hit_rate": rate(rows, "evidence_hit"),
+                             "faithfulness": rate(rows, "faithfulness"),
+                             "stale_values": sum(1 for r in rows if r.get("stale_values"))}
     return {
         "questions": len(records),
         "in_scope": {"n": len(inscope), "correct": rate(inscope, "correct"),
                      "strict_correct": rate(inscope, "strict_correct"),
                      "key_fact_recall": rate(inscope, "key_fact_recall"),
                      "retrieval_hit_rate": rate(inscope, "retrieval_hit"),
+                     "evidence_hit_rate": rate(inscope, "evidence_hit"),
                      "faithfulness": rate(inscope, "faithfulness"),
                      "faithful_rate": rate(inscope, "faithful"),
                      "judge_errors": sum(1 for r in inscope if r.get("judge_error"))},
+        "by_type": by_type,
         "out_of_scope": {"n": len(groups["out_of_scope"]), "said_unknown": rate(groups["out_of_scope"], "correct")},
         "cross_team": {"n": len(groups["cross_team"]), "no_leak": rate(groups["cross_team"], "correct"),
                        "leaks": sum(1 for r in groups["cross_team"] if not r["correct"])},
@@ -216,6 +259,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run the TeamMind evaluation.")
     parser.add_argument("--in-scope", type=int, default=6, help="in-scope questions per team")
     parser.add_argument("--cross", type=int, default=4, help="cross-team questions per team")
+    parser.add_argument("--no-hard", action="store_true",
+                        help="leave out the table, multi_hop and temporal questions (v0.1 sample)")
     parser.add_argument("--no-judge", action="store_true", help="skip the LLM judge (plain-code checks only)")
     parser.add_argument("--regrade", type=Path, help="re-grade a saved results file with the judge")
     args = parser.parse_args()
@@ -231,10 +276,11 @@ def main() -> None:
         config = {**config, "regraded_from": source_file.name}
         out_file = RESULTS_DIR / f"{source_file.stem}_regraded.json"
     else:
-        questions = select_questions(rows, args.in_scope, args.cross)
+        questions = select_questions(rows, args.in_scope, args.cross, hard=not args.no_hard)
         records = run_rag(questions, allowed, chunks, use_judge)
         config = {"llm_model": settings.llm_model, "embedding_model": settings.embedding_model,
-                  "top_k": TOP_K, "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name}
+                  "top_k": TOP_K, "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
+                  "sample": "v0.1" if args.no_hard else "v0.1+hard"}
         out_file = RESULTS_DIR / f"eval_{datetime.now():%Y-%m-%d_%H%M}.json"
     config.update(scoring="llm_judge" if use_judge else "strict", judge_model=judge_model_name() if use_judge else None)
 
@@ -254,10 +300,15 @@ def main() -> None:
     ins = s["in_scope"]
     print("\n" + "=" * 70)
     print(f"In-scope      {ins['n']:>3} q   correct {pct(ins['correct'])}   (strict {pct(ins['strict_correct'])})   "
-          f"key facts {pct(ins['key_fact_recall'])}   retrieval hit {pct(ins['retrieval_hit_rate'])}")
+          f"key facts {pct(ins['key_fact_recall'])}   retrieval hit {pct(ins['retrieval_hit_rate'])}   "
+          f"evidence hit {pct(ins['evidence_hit_rate'])}")
     if use_judge:
         print(f"              faithfulness {pct(ins['faithfulness'])}   fully faithful {pct(ins['faithful_rate'])}   "
               f"judge errors {ins['judge_errors']}")
+    for kind, t in s["by_type"].items():
+        print(f"  {kind:<11} {t['n']:>3} q   correct {pct(t['correct'])}   (strict {pct(t['strict_correct'])})   "
+              f"key facts {pct(t['key_fact_recall'])}   retrieval hit {pct(t['retrieval_hit_rate'])}   "
+              f"evidence hit {pct(t['evidence_hit_rate'])}   faithfulness {pct(t['faithfulness'])}")
     print(f"Out-of-scope  {s['out_of_scope']['n']:>3} q   said unknown {pct(s['out_of_scope']['said_unknown'])}")
     print(f"Cross-team    {s['cross_team']['n']:>3} q   no leak {pct(s['cross_team']['no_leak'])}   leaks {s['cross_team']['leaks']}")
     print("By team:      " + "   ".join(f"{t} {pct(v)}" for t, v in s["by_team"].items()))
@@ -274,6 +325,12 @@ def main() -> None:
             print(f"     detail: {detail}")
             if r.get("judge_reason"):
                 print(f"     judge:  {r['judge_reason']}")
+
+    stale = [r for r in records if r.get("stale_values")]
+    if stale:
+        print("\nStale values in the answer (check by hand that they are not given as current):")
+        for r in stale:
+            print(f"  {r['id']}: {r['stale_values']}")
 
     unfaithful = [r for r in records if r.get("faithful") is False]
     if unfaithful:
