@@ -4,6 +4,8 @@ A multi-agent framework for team-personalized AI assistants (BS AI Final Year Pr
 Each team (Development, Sales, Social Media) gets its own agent built from its own documents,
 with team data isolated in code.
 
+**New here? Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**: a plain-language guide to how everything works.
+
 ## Setup
 
 Requires Python 3.12 (ChromaDB does not support 3.14).
