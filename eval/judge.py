@@ -4,8 +4,11 @@ Two checks, each one structured-output call to the judge model:
 
     judge_correctness(question, gold_answer, key_facts, answer) -> CorrectnessResult
         Does the answer state every key fact? "four hours" counts as "4 hours".
-    judge_faithfulness(answer, context_chunks) -> FaithfulnessResult
-        Is every claim in the answer supported by the retrieved chunks? (no hallucination)
+    judge_faithfulness(answer, context, today) -> FaithfulnessResult
+        Is every claim in the answer supported by the context? (no hallucination)
+        `context` is the exact numbered text the answering model saw (app.rag.chain.format_context,
+        with its ILLUSTRATIVE flags), and `today` the date it was told, so the judge checks the
+        answer against the same information the model had.
 
 The model only reports per-fact and per-claim verdicts; the scores are computed here in
 code, so one bad overall judgement from the model can't flip a result.
@@ -111,10 +114,16 @@ FAITHFULNESS_SYSTEM = """You check whether a company assistant's answer is suppo
 Not claims, so leave them out: citation markers like [1], greetings, and statements that some
 information is unavailable or should be verified.
 
+The assistant was told today's date. A claim that follows from the context together with that
+date (for example "this is overdue") is supported. A context item marked (ILLUSTRATIVE) holds
+illustrative figures, not actual results, so saying so is supported.
+
 Judge only against the context. A claim that is true in the real world but not in the context
 is unsupported."""
 
-FAITHFULNESS_HUMAN = """Context:
+FAITHFULNESS_HUMAN = """Today's date (as told to the assistant): {today}
+
+Context:
 {context}
 
 Answer to check:
@@ -198,10 +207,6 @@ def score_faithfulness(verdict: FaithfulnessVerdict) -> FaithfulnessResult:
     )
 
 
-def format_chunks(chunks: list[str]) -> str:
-    return "\n\n".join(f"[{i}]\n{text}" for i, text in enumerate(chunks, start=1))
-
-
 # ---------------------------------------------------------------- judge calls
 
 RATE_LIMIT_WAITS = [20, 40, 60, 90]  # seconds to wait after each 429 before trying again
@@ -241,9 +246,9 @@ def judge_correctness(question: str, gold_answer: str, key_facts: list[str], ans
     return score_correctness(verdict, key_facts)
 
 
-def judge_faithfulness(answer: str, context_chunks: list[str], final: bool = False) -> FaithfulnessResult:
+def judge_faithfulness(answer: str, context: str, today: str, final: bool = False) -> FaithfulnessResult:
     chain = FAITHFULNESS_PROMPT | get_judge(final).with_structured_output(FaithfulnessVerdict)
-    verdict = _invoke(chain, {"context": format_chunks(context_chunks), "answer": answer})
+    verdict = _invoke(chain, {"context": context, "today": today, "answer": answer})
     return score_faithfulness(verdict)
 
 

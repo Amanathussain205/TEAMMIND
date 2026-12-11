@@ -89,3 +89,37 @@ def test_opus_is_locked_unless_allowed(monkeypatch):
     check_model_allowed("anthropic/claude-sonnet-5.5")  # not locked
     monkeypatch.setattr(settings, "allow_opus", True)
     check_model_allowed("anthropic/claude-opus-5.5")  # unlocked for the final run
+
+
+def test_judge_sees_the_same_context_as_the_model():
+    """The faithfulness judge must get the model's exact context, ILLUSTRATIVE flags included (TM-152)."""
+    from langchain_core.documents import Document
+
+    from app.rag.chain import format_context
+    from eval.run_eval import model_context
+
+    chunks = {"a::s000::c00": "Engagement 4.6%.", "b::s001::c00": "Target above 4%."}
+    sources = [{"chunk_id": "a::s000::c00", "illustrative": True},
+               {"chunk_id": "b::s001::c00", "illustrative": False}]
+    model_saw = format_context([Document(page_content="Engagement 4.6%.", metadata={"illustrative_data": True}),
+                                Document(page_content="Target above 4%.", metadata={"illustrative_data": False})])
+    assert model_context(sources, chunks) == model_saw
+    assert model_saw.startswith("[1] (ILLUSTRATIVE)\nEngagement 4.6%.")
+
+
+def test_reference_date_reaches_the_prompt(monkeypatch):
+    """The answering model is told the corpus's "today", not the real date (TM-096)."""
+    from datetime import date
+
+    from app.core.config import settings
+    from app.rag.chain import PROMPT, format_date, reference_date
+
+    monkeypatch.setattr(settings, "reference_date", "2027-03-03")
+    assert reference_date() == date(2027, 3, 3)
+    assert format_date(reference_date()) == "Wednesday, March 3, 2027"
+    text = PROMPT.format(team_name="Sales", today=format_date(reference_date()),
+                         no_answer="n/a", context="[1]\nx", question="q")
+    assert "Today's date is Wednesday, March 3, 2027." in text
+
+    monkeypatch.setattr(settings, "reference_date", "")
+    assert reference_date() == date.today()  # empty means the real date

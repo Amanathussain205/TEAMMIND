@@ -17,7 +17,7 @@ Results are saved to: eval/results/eval_<date>_<time>.json (or ..._regraded.json
 Checks:
 - in_scope:     strict check in code (every key fact appears word for word, kept for comparison with
                 v0.1), plus the LLM judge (eval/judge.py): key facts by meaning, and faithfulness
-                (every claim supported by the retrieved chunks). With the judge on, "correct" is the
+                (every claim supported by the context the model saw, flags and date included). With the judge on, "correct" is the
                 judge's verdict. Retrieval hit: a correct source document was retrieved. Evidence
                 hit: a retrieved chunk contains the question's evidence text (None when no chunk
                 contains it word for word, e.g. evidence copied from a table cell by cell). Table, multi-hop and
@@ -42,7 +42,9 @@ from pathlib import Path
 from app.core.config import settings
 from app.ingestion.loaders import REPO_ROOT, load_corpus
 from app.ingestion.splitter import split_documents
-from app.rag.chain import SCORE_THRESHOLD, TOP_K, answer_question
+from langchain_core.documents import Document
+
+from app.rag.chain import SCORE_THRESHOLD, TOP_K, answer_question, format_context, format_date, reference_date
 from app.retrieval.retriever import SHARED, TEAMS
 from eval.judge import judge_correctness, judge_faithfulness, judge_model_name
 from eval.plant_codes import foreign_codes, load_codes
@@ -127,8 +129,15 @@ def strict_in_scope(row: dict, answer: str, answered: bool) -> dict:
     }
 
 
-def judge_in_scope(row: dict, answer: str, context: list[str], final: bool = False) -> dict:
-    """LLM judge: key facts by meaning, plus faithfulness to the retrieved chunks."""
+def model_context(sources: list[dict], chunks: dict[str, str]) -> str:
+    """Rebuild the exact context text the answering model saw: same order, numbers and ILLUSTRATIVE flags."""
+    docs = [Document(page_content=chunks.get(s["chunk_id"], ""), metadata={"illustrative_data": s["illustrative"]})
+            for s in sources]
+    return format_context(docs)
+
+
+def judge_in_scope(row: dict, answer: str, context: str, final: bool = False) -> dict:
+    """LLM judge: key facts by meaning, plus faithfulness to the context the model saw."""
     record: dict = {}
     try:
         c = judge_correctness(row["question"], row["gold_answer"], row["key_facts"], answer, final=final)
@@ -137,7 +146,7 @@ def judge_in_scope(row: dict, answer: str, context: list[str], final: bool = Fal
     except Exception as exc:  # one failed judge call must not stop the whole run
         record.update(judge_correct=None, judge_error=f"correctness: {exc}")
     try:
-        f = judge_faithfulness(answer, context, final=final)
+        f = judge_faithfulness(answer, context, format_date(reference_date()), final=final)
         record.update(faithfulness=f.faithfulness, faithful=f.faithful,
                       unsupported_claims=f.unsupported_claims, faithfulness_reason=f.reason)
     except Exception as exc:
@@ -166,8 +175,7 @@ def score(row: dict, answer: str, answered: bool, sources: list[dict],
             if use_judge:
                 record["judge_correct"] = False
         elif use_judge:
-            context = [chunks.get(s["chunk_id"], "") for s in sources]
-            record.update(judge_in_scope(row, answer, context, final))
+            record.update(judge_in_scope(row, answer, model_context(sources, chunks), final))
             judged = record.get("judge_correct")
             record["correct"] = record["strict_correct"] if judged is None else judged
             record.setdefault("key_fact_recall", record["strict_key_fact_recall"])
@@ -295,11 +303,13 @@ def main() -> None:
         records = run_rag(questions, allowed, chunks, use_judge, args.final)
         config = {"llm_model": settings.llm_model, "embedding_model": settings.embedding_model,
                   "top_k": TOP_K, "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
+                  "reference_date": reference_date().isoformat(),
                   "sample": "v0.1" if args.no_hard else "v0.1+hard"}
         out_file = RESULTS_DIR / f"eval_{datetime.now():%Y-%m-%d_%H%M}.json"
     config.update(scoring="llm_judge" if use_judge else "strict",
                   judge_provider=settings.judge_provider if use_judge else None,
                   judge_model=judge_model_name(args.final) if use_judge else None,
+                  judge_reference_date=reference_date().isoformat() if use_judge else None,
                   final_judge=args.final)
 
     summary = summarize(records)

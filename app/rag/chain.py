@@ -11,6 +11,7 @@ Flow:
 """
 
 import re
+from datetime import date
 from functools import lru_cache
 
 from langchain.chat_models import init_chat_model
@@ -30,6 +31,8 @@ SCORE_THRESHOLD = 0.30
 NO_ANSWER = "I don't have that information in your team's documents."
 
 SYSTEM_PROMPT = """You are TeamMind, the assistant for the {team_name} team at Nimbleleaf Software.
+
+Today's date is {today}. Use it when a question depends on the current date (late, upcoming, still valid).
 
 Answer the user's question using only the numbered context below.
 - If the context does not contain the answer, reply with exactly: {no_answer}
@@ -74,6 +77,16 @@ def get_llm() -> BaseChatModel:
     return init_chat_model(settings.llm_model, model_provider="openai", api_key=settings.openai_api_key)
 
 
+def reference_date() -> date:
+    """The assistant's "today": REFERENCE_DATE from config, or the real date when it is empty."""
+    return date.fromisoformat(settings.reference_date) if settings.reference_date else date.today()
+
+
+def format_date(day: date) -> str:
+    """date(2027, 3, 3) -> "Wednesday, March 3, 2027"."""
+    return f"{day:%A}, {day:%B} {day.day}, {day.year}"
+
+
 def format_context(docs: list[Document]) -> str:
     """Number each chunk so the model can cite it; flag illustrative data."""
     blocks = []
@@ -111,6 +124,7 @@ def generate(question: str, team_id: str, docs: list[Document]) -> str:
     chain = PROMPT | get_llm() | StrOutputParser()
     return chain.invoke({
         "team_name": TEAM_NAMES[team_id],
+        "today": format_date(reference_date()),
         "no_answer": NO_ANSWER,
         "context": format_context(docs),
         "question": question,

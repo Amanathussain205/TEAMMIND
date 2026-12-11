@@ -42,6 +42,10 @@ class Settings(BaseSettings):
 
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"
+    # "Today" for the assistant (YYYY-MM-DD). The fictional corpus is set in early 2027, so the
+    # default is the date of its newest current document; without it, date questions ("is this
+    # overdue?") are answered from the real calendar. Empty means the real date.
+    reference_date: str = "2027-03-03"
 
 
 settings = Settings() # type: ignore
