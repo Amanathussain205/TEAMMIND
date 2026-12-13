@@ -17,14 +17,18 @@ pip install -r requirements-dev.txt
 copy .env.example .env   # then fill in the keys
 ```
 
-## Run (Phase 1, v0.1)
+After pulling new code, run `pip install -r requirements-dev.txt` again (December added `rank-bm25`)
+and rebuild the index if the loader or splitter changed.
+
+## Run (Phase 1 + December search work)
 
 With the virtual environment activated, from the project root:
 
 | Task | Command |
 |---|---|
-| Build the index (first time, or after corpus changes) | `python -m app.ingestion.indexer --reset` |
-| Run all tests (isolation + API + judge scoring) | `pytest` |
+| Build the index (first time, or after corpus, loader or splitter changes) | `python -m app.ingestion.indexer --reset` |
+| Run all tests (isolation, API, judge scoring, chunking and search; reranking is off in tests, so no AI calls for it) | `pytest` |
+| Show what search returns for one sample question per team | `python -m app.retrieval.retriever` |
 | Start the API | `uvicorn app.main:app --reload` |
 | Ask 5 sample questions per team | `python -m app.rag.chain` |
 | Run the evaluation (RAG + LLM judge) | `python -m eval.run_eval` |
@@ -53,8 +57,8 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 |---|---|
 | `app/core` | Config (loads `.env`), demo users and JWT auth; database setup (December) |
 | `app/api` | FastAPI routers |
-| `app/ingestion` | Loaders, splitter, indexer |
-| `app/retrieval` | Team-scoped retrievers (`get_retriever(team_id)`) |
+| `app/ingestion` | Loaders, table-aware splitter, indexer |
+| `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results |
 | `app/rag` | Basic RAG chain with sources and fallback |
 | `app/profiles` | Team profile schema and extraction (Phase 2) |
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
@@ -67,3 +71,28 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `storage` | Chroma index (git-ignored, rebuilt by the indexer) |
 
 Design choices are logged in [DECISIONS.md](DECISIONS.md).
+
+## How search works (December 2026)
+
+A question goes through four steps in `app/retrieval/retriever.py`, all inside the asking team's
+collection plus `shared`:
+
+1. **Table-aware chunks** (`app/ingestion/splitter.py`): each table is one chunk with its intro line.
+2. **Hybrid search**: vector search (meaning) and BM25 (keywords, e.g. `SS-1207`), top 20 each,
+   merged by reciprocal rank fusion.
+3. **Reranking**: the LLM orders the 20 best chunks by relevance and keeps 10 (`LLMListwiseRerank`).
+4. **Parent documents**: the AI gets the 3 best *whole* documents behind those chunks.
+
+Each step has a switch in `.env`: `RETRIEVAL_HYBRID`, `RETRIEVAL_RERANK` (`true`/`false`) and
+`RETRIEVAL_PARENT` (`document`/`chunk`).
+
+Results on the 67-question dev set (Sonnet judge), each step added on top of the previous one:
+
+| | Dec 10 baseline | + Tables | + Parent docs | + Hybrid | **+ Reranking** |
+|---|---|---|---|---|---|
+| Answerable questions correct (49) | 76% | 78% | 86% | 88% | **88%** |
+| Search found the exact passage | 77% | 81% | 92% | 90% | **98%** |
+| Cross-team leaks (12) | 0 | 0 | 0 | 0 | **0** |
+
+Current result file: `eval/results/eval_2026-12-14_0153.json`. Full numbers and reasons are in
+[DECISIONS.md](DECISIONS.md); a plain-language walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

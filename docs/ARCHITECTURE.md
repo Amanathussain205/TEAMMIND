@@ -1,6 +1,6 @@
 # How TeamMind works
 
-A plain-language guide to everything built so far (version 0.1, December 2026).
+A plain-language guide to everything built so far (updated December 14, 2026, after the search work).
 Read it top to bottom once; after that, use the headings to jump to a part.
 New words are in **bold** the first time and explained right there; they are also in the
 [glossary](#13-glossary) at the end.
@@ -132,8 +132,9 @@ Cutting at random places would split a topic in half.
   duplicates.
 
 **Why 800 characters?** Small enough that a chunk is about one thing, so search is precise; big
-enough to hold a full rule or table row with its context. It is a common starting value. Testing
-other sizes is part of the December search work.
+enough to hold a full rule with its context. It is a common starting value. The December search
+work kept it and changed two other things instead: tables stay whole (above), and the AI gets the
+whole document behind each match (Stage B, Step 3).
 
 Result: **321 chunks** (10 shared, 101 dev, 109 sales, 101 social), of which 91 are confidential.
 
@@ -387,7 +388,7 @@ Two design rules make the judge trustworthy:
 Judge calls are spaced out to stay under OpenRouter's limit of 20 requests per minute. A judged
 run takes about 6 minutes and costs about $0.60. `--no-judge` runs only the free word-match checks.
 
-### Where we stand: the December baseline
+### Where we stand: from the December baseline to better search
 
 A **baseline** is the "before" measurement that improvements are compared against. Ours is
 `eval/results/eval_2026-12-10_1214_regraded_claude-sonnet-5.5.json`:
@@ -413,13 +414,39 @@ failures:
   reasoned from today's real date instead of the company's story dates in early 2027);
 - **1** could not be checked automatically.
 
-Fixing search is the main December work.
+**Better search (done December 14).** Four techniques were added one at a time, each measured
+with the full exam and kept only if it helped (details in [DECISIONS.md](../DECISIONS.md)):
+
+
+|                                 | Dec 10 baseline | + Table-aware chunking | + Parent documents | + Hybrid search | **+ Reranking** |
+| --------------------------------- | ----------------- | ------------------------ | -------------------- | ----------------- | ----------------- |
+| **All answerable questions**    | 76%             | 78%                    | 86%                | 88%             | **88%**         |
+| Normal questions                | 94%             | 94%                    | 100%               | 100%            | **100%**        |
+| Table questions                 | 57%             | 71%                    | 86%                | 79%             | **79%**         |
+| Multi-hop questions             | 88%             | 75%                    | 75%                | 100%            | **100%**        |
+| Temporal questions              | 56%             | 56%                    | 67%                | 67%             | **67%**         |
+| Search found the right document | 88%             | 90%                    | 92%                | 90%             | **98%**         |
+| Search found the exact passage  | 77%             | 81%                    | 92%                | 90%             | **98%**         |
+| Cross-team leaks                | 0               | 0                      | 0                  | 0               | **0**           |
+
+The current result file is `eval/results/eval_2026-12-14_0153.json`. Off-topic questions are still
+all answered "I don't know". Small ups and downs of one question (for example tables 86% → 79%)
+come from the AI wording an answer differently between runs with the same documents, not from
+search.
+
+Search is no longer the weak spot: for 48 of 49 questions it brings the document with the answer.
+The 6 answers still marked wrong are:
+
+- **5** where the AI had the right passage but left out a detail the reference asks for (an owner's
+  name, the original date, "of 8"). The prompt's "Be concise" probably encourages this;
+- **1** history question ("when were reminders *originally* planned?") whose answer is only in a
+  superseded document, which search hides on purpose. That is left for the January agent.
 
 ---
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 95 checks in about a minute. They are the project's safety net: after any change,
+`pytest` runs 117 checks in about a minute. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -428,6 +455,14 @@ they show whether something broke.
 | [test_isolation.py](../tests/test_isolation.py) | No team can retrieve another team's chunks, forbidden facts or secret codes, across 40+ cross-team questions and broad queries like "salary" or "discount"; superseded files stay hidden; unknown teams are rejected; every confidential chunk carries its own team's secret code |
 | [test_api.py](../tests/test_api.py)             | Login works; wrong passwords and forged, expired or edited tokens are rejected; `/chat` uses the team from the token; a request that names its own team is refused                                                                                                                |
 | [test_judge.py](../tests/test_judge.py)         | The judge's scoring maths is right (no AI calls, so free); Opus stays locked                                                                                                                                                                                                      |
+| [test_splitter.py](../tests/test_splitter.py)   | Tables stay whole with their intro line, or are cut only between rows; no table shares a chunk with normal text; chunks carry only labels Chroma can store                                                                                                                        |
+| [test_parent_retrieval.py](../tests/test_parent_retrieval.py) | Whole documents are rebuilt in reading order; the judge sees exactly the document text the AI saw; chunk mode still works                                                                                                                                          |
+| [test_hybrid_search.py](../tests/test_hybrid_search.py) | Keyword tokens keep IDs like `SS-1207` whole; rank fusion is computed right; each team's keyword index holds only its own and shared chunks; superseded files stay hidden; off-topic questions still score below the limit                                               |
+| [test_rerank.py](../tests/test_rerank.py)       | The reranker's order is used; only 20 chunks reach the AI; it can never add a chunk; a failed call keeps the search order (all with a stand-in, so free)                                                                                                                          |
+
+The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
+no AI calls for it. That is safe because reranking can only reorder or drop chunks that already
+passed the team check, which `test_rerank.py` proves.
 
 ---
 
@@ -501,7 +536,7 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | ----------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Dec             | Comparison systems                      | A plain AI with no documents, and a simple version with all teams in one box. The thesis shows TeamMind beats both            |
 | Dec             | Team profiles                           | An AI-written one-page summary of how each team works and writes, checked by your teammates                                   |
-| Dec             | Better search                           | Raise the 57% (tables) and 56% (dates) scores                                                                                 |
+| Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
 | Late Dec – Jan | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, with chat memory (PostgreSQL) |
 | Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |
 | Mar             | Cross-team questions, security, website | Teams ask each other safe questions; prompt-injection guards; React website                                                   |
@@ -521,23 +556,28 @@ That log becomes the methodology chapter of the thesis.
 | **API / endpoint**       | A web address a program sends requests to, e.g. `POST /chat`                             |
 | **Baseline**             | The "before" measurement that improvements are compared against                          |
 | **Canary / secret code** | A unique planted string; finding it in the wrong place proves a leak                     |
-| **Chunk**                | A small piece of a document (at most 800 characters) that search works on                |
+| **BM25**                 | A classic keyword-ranking formula: text sharing the question's words scores high, rare words count more |
+| **Chunk**                | A small piece of a document (at most 800 characters; a whole table up to 3,500) that search works on |
 | **Collection**           | One "box" in the vector database; TeamMind has one per team plus shared                  |
 | **Cosine similarity**    | How close two embeddings are, from 0 (unrelated) to 1 (same meaning)                     |
 | **Embedding**            | A list of numbers that captures the meaning of a text                                    |
 | **Evaluation (eval)**    | Running a fixed set of questions with known answers and scoring the results              |
 | **Faithfulness**         | Share of an answer's claims that are supported by the retrieved text                     |
 | **Fallback**             | The "I don't have that information" answer                                               |
+| **Hybrid search**        | Keyword search (BM25) and meaning search together, their rankings merged                 |
 | **Hallucination**        | Something the AI states that is not supported by its sources                             |
 | **JWT (token)**          | A signed digital ID card the server gives after login; it says who you are and your team |
 | **Judge**                | A second AI that grades answers by meaning                                               |
 | **LangChain**            | Python library that connects prompts, AI models and databases                            |
 | **LLM**                  | Large Language Model, the AI that writes text (GPT-6 Luna here)                          |
 | **Metadata**             | Labels attached to a chunk: team, document, section, confidential, and so on             |
+| **Parent-document retrieval** | Search on small chunks, but give the AI the whole document each match came from      |
 | **Prompt**               | The instructions and context text sent to the AI                                         |
 | **Prompt injection**     | Hidden text in a document or message that tries to give the AI orders                    |
 | **RAG**                  | Retrieval-Augmented Generation: find relevant text first, then answer from it            |
+| **Reciprocal Rank Fusion (RRF)** | Merging rankings by position: each list adds 1/(60 + rank) to a chunk's score   |
 | **Relevance score**      | How well a chunk matches the question (0–1)                                             |
+| **Reranking**            | A second, smarter pass where the AI orders the search hits by relevance to the question  |
 | **Retriever**            | The search function that returns the best chunks for a question                          |
 | **Superseded**           | An old document replaced by a newer one; hidden from search                              |
 | **Vector database**      | A database that finds the stored embeddings closest to a new one (Chroma here)           |
