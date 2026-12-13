@@ -117,8 +117,14 @@ Cutting at random places would split a topic in half.
 - Most sections are short (about 390 characters on average) and stay as one chunk.
 - A long section is cut into chunks of at most **800 characters**, with **150 characters of
   overlap**: the end of one chunk is repeated at the start of the next, so a sentence on the
-  border is not lost. Cuts happen at paragraph breaks first, then at line breaks (table rows),
+  border is not lost. Cuts happen at paragraph breaks first, then at line breaks,
   then at sentences, and only as a last resort in the middle of a sentence.
+- **Tables are handled separately (table-aware chunking, added December 14).** A table never
+  shares a chunk with normal text. It stays **whole** in one chunk (up to 3,500 characters; every
+  table in our documents fits), together with its intro line, such as "Status as of January 25,
+  2027". A bigger table would be cut only *between* rows, and every piece would repeat the intro.
+  Before this, long tables were cut into slices of 1-3 rows, so "how many posts are pending?"
+  never saw the whole table.
 - Every chunk starts with a small header, `Document: <title>` and `Section: <heading>`, so even a
   chunk cut from the middle of a section still says where it comes from.
 - Every chunk gets a **fixed ID** such as `data/corpus/sales/02_...docx::s003::c01` (file, section
@@ -129,7 +135,7 @@ Cutting at random places would split a topic in half.
 enough to hold a full rule or table row with its context. It is a common starting value. Testing
 other sizes is part of the December search work.
 
-Result: **328 chunks** (8 shared, 106 dev, 107 sales, 107 social), of which 93 are confidential.
+Result: **321 chunks** (10 shared, 101 dev, 109 sales, 101 social), of which 91 are confidential.
 
 ### Step 3: Embed: turn text into numbers ([app/ingestion/indexer.py](../app/ingestion/indexer.py))
 

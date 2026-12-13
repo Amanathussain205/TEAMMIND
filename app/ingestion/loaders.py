@@ -50,10 +50,13 @@ def _iter_blocks(doc: DocxDocument) -> Iterator[tuple[str, str]]:
                 yield "table", "\n".join(lines)
 
 
-def _make_doc(texts: list[str], heading: str, row: dict, confidential: bool) -> Document:
+def _make_doc(blocks: list[tuple[str, str]], heading: str, row: dict, confidential: bool) -> Document:
+    """One section as a Document. `metadata["blocks"]` keeps the (kind, text) blocks in order,
+    so the splitter can tell tables from paragraphs; the splitter removes it before indexing."""
     metadata = {"source": row["source_file"], **{k: row[k] for k in TEXT_FIELDS}, **{k: row[k] for k in BOOL_FIELDS}}
-    metadata.update(section=heading, confidential=confidential or row["whole_document_restricted"])
-    return Document(page_content=f"Document: {row['document_title']}\nSection: {heading}\n\n" + "\n".join(texts), metadata=metadata)
+    metadata.update(section=heading, confidential=confidential or row["whole_document_restricted"], blocks=blocks)
+    body = "\n".join(text for _, text in blocks)
+    return Document(page_content=f"Document: {row['document_title']}\nSection: {heading}\n\n" + body, metadata=metadata)
 
 
 def load_docx(path: Path | str, manifest_row: dict) -> Iterator[Document]:
@@ -69,7 +72,7 @@ def load_docx(path: Path | str, manifest_row: dict) -> Iterator[Document]:
 def _iter_sections(path: Path | str, manifest_row: dict) -> Iterator[Document]:
     doc = docx.Document(str(path))
     heading: str | None = None
-    buffer: list[str] = []
+    buffer: list[tuple[str, str]] = []
 
     def flush():
         nonlocal buffer
@@ -83,9 +86,9 @@ def _iter_sections(path: Path | str, manifest_row: dict) -> Iterator[Document]:
             heading = text
         elif heading is not None and kind == "para" and text.upper().startswith("CONFIDENTIAL"):
             yield from flush()
-            yield _make_doc([text], heading, manifest_row, True)
+            yield _make_doc([("para", text)], heading, manifest_row, True)
         elif heading is not None:
-            buffer.append(text)
+            buffer.append((kind, text))
     yield from flush()
 
 
