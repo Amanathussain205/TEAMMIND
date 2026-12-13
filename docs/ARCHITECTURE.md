@@ -203,7 +203,19 @@ ask "as Sales" while logged in as Development.
 1. It accepts only `dev`, `sales` or `social`. Anything else raises an error.
 2. The question is turned into an embedding, exactly as the chunks were in Stage A.
 3. It searches **only two boxes**: the team's own box and `shared`, and ranks the chunks by
-   how well they match.
+   how well they match, in two ways at once (**hybrid search**, added December 14):
+   - **Meaning search** (vector search): chunks whose embedding is close to the question's.
+   - **Keyword search** (**BM25**, a classic ranking formula used by search engines): chunks
+     that share the question's *words*, with rare words counting more. It is strong on exact
+     IDs such as `SS-1207` or `KI-304`, names and dates, which meaning search tends to blur.
+   - The two rankings are merged with **Reciprocal Rank Fusion (RRF)**: each chunk gets
+     1/(60 + its rank) from each list, added up. A chunk near the top of either list, or fairly
+     high in both, wins. Only positions are used, so the two kinds of score never have to be
+     compared. Example: "Why was SS-1207 classified as P2?" Meaning search alone does not put
+     the stand-up log that explains it in its top 3; with keywords it is first.
+   - Every chunk keeps its *meaning* score (0-1), also one found only by keywords, so the
+     "I don't know" limit below still means the same thing.
+   `RETRIEVAL_HYBRID=false` in `.env` switches keyword search off.
 4. **Parent-document retrieval (added December 14).** The search runs on the small chunks,
    which keeps it precise, but the AI does not get the chunks themselves. The hits are grouped
    by document, the **3 best documents** are kept, and each one is rebuilt **whole**, in reading
@@ -449,6 +461,7 @@ shows the empty template.
 | `DEMO_PASSWORD`                        | Password of the six demo users                                                         |
 | `LANGSMITH_*`                          | **LangSmith** records every AI call (prompt, answer, time) on a website, for debugging |
 | `CHROMA_DIR`                           | Where the database is stored                                                           |
+| `RETRIEVAL_HYBRID`                     | `true` (default): keyword + meaning search; `false`: meaning search only               |
 | `RETRIEVAL_PARENT`                     | `document` (default): the AI gets whole documents; `chunk`: the 5 best chunks           |
 
 ---

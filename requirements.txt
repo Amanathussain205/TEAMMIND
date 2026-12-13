@@ -1,6 +1,6 @@
 # TeamMind - Phase 1 dependencies (Python 3.12)
 # Exact versions so every machine installs the same thing.
-# Add later-phase packages (langgraph, rank-bm25, ...) when that phase starts.
+# Add later-phase packages (langgraph, ...) when that phase starts.
 
 # LLM + RAG
 langchain==1.5.0
@@ -13,6 +13,7 @@ chromadb==1.5.9
 pypdf==7.1.0
 python-docx==1.2.0
 bs4==0.0.2
+rank-bm25==0.2.2  # keyword search for hybrid retrieval
 
 # API
 fastapi==0.163.1

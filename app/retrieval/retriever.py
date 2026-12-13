@@ -3,6 +3,14 @@
 A team searches its own collection plus `shared`, and nothing else. Superseded
 documents are left out unless asked for. Every result carries its relevance score.
 
+Hybrid search (`hybrid=True`, the default from RETRIEVAL_HYBRID): two searches run on the
+chunks and their rankings are merged with reciprocal rank fusion (RRF).
+- Vector search finds chunks with the same *meaning* as the question.
+- Keyword search (BM25) finds chunks with the same *words*: exact IDs such as SS-1207 or
+  KI-304, names and dates, which meaning-based search tends to blur.
+A chunk's `score` is always its vector relevance (0-1), also for chunks found only by
+keywords, so the "I don't know" threshold in app/rag/chain.py keeps its meaning.
+
 Parent-document retrieval (`parent="document"`, the default from RETRIEVAL_PARENT):
 search still runs on the small chunks, which keeps it precise, but each result is the
 whole document a matching chunk came from, rebuilt in order from all its chunks. The
@@ -10,13 +18,17 @@ whole document a matching chunk came from, rebuilt in order from all its chunks.
 `k` best chunks are returned as they are.
 """
 
+import re
+from collections import defaultdict
 from functools import lru_cache
 
+import numpy as np
 from langchain_chroma import Chroma
 from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 from pydantic import ConfigDict
+from rank_bm25 import BM25Okapi
 
 from app.core.config import settings
 from app.ingestion.indexer import COLLECTIONS, get_embeddings, get_vector_store
@@ -25,8 +37,41 @@ TEAMS = {"dev", "sales", "social"}
 SHARED = "shared"
 NOT_SUPERSEDED = {"doc_status": {"$ne": "superseded"}}
 PARENT_MODES = {"chunk", "document"}
-# Parent mode: chunks searched per collection before they are grouped into documents.
+# Chunks taken from each search (per collection for vector search) before ranking and grouping.
 CANDIDATES = 20
+# Standard RRF constant: a chunk's fused score is the sum of 1 / (RRF_K + its rank) in each list.
+RRF_K = 60
+# Words, numbers, IDs with dashes or dots (SS-1207, v3.3) and hashtags (#DukaanDigital).
+TOKEN_RE = re.compile(r"#?\w+(?:[-.]\w+)*")
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercased keyword tokens. Compound tokens are also split, so "SS-1207" matches "1207".
+
+    "KI-304, #DukaanDigital" -> ["ki-304", "ki", "304", "#dukaandigital", "dukaandigital"]
+    """
+    tokens: list[str] = []
+    for token in TOKEN_RE.findall(text.lower()):
+        tokens.append(token)
+        parts = [p for p in re.split(r"[-.#]", token) if p]
+        if len(parts) > 1 or token.startswith("#"):
+            tokens += parts
+    return tokens
+
+
+def reciprocal_rank_fusion(*rankings: list[Document]) -> list[Document]:
+    """Merge rankings by reciprocal rank: chunks ranked high in either list, or fairly high in
+    both, come first. Uses ranks only, so BM25 and cosine scores never have to be compared."""
+    fused: dict[str, float] = defaultdict(float)
+    first: dict[str, Document] = {}
+    for ranking in rankings:
+        for rank, doc in enumerate(ranking, start=1):
+            fused[doc.id] += 1 / (RRF_K + rank)
+            first.setdefault(doc.id, doc)
+    order = sorted(fused, key=lambda chunk_id: fused[chunk_id], reverse=True)
+    for chunk_id in order:
+        first[chunk_id].metadata["rrf"] = round(fused[chunk_id], 5)
+    return [first[chunk_id] for chunk_id in order]
 
 
 def chunk_body(chunk: Document) -> str:
@@ -62,8 +107,20 @@ def _embeddings():
     return get_embeddings()
 
 
+@lru_cache
+def _keyword_index(team_id: str) -> tuple[BM25Okapi, list[Document]]:
+    """BM25 index over the chunks one team may search (its collection + shared), built once
+    from Chroma. A running server keeps it until restart, so restart after re-indexing."""
+    chunks: list[Document] = []
+    for key in sorted({team_id, SHARED}):
+        got = _store(COLLECTIONS[key]).get(include=["documents", "metadatas"])
+        chunks += [Document(id=i, page_content=text, metadata=meta)
+                   for i, text, meta in zip(got["ids"], got["documents"], got["metadatas"])]
+    return BM25Okapi([tokenize(c.page_content) for c in chunks]), chunks
+
+
 class TeamRetriever(BaseRetriever):
-    """Searches one team's collection plus `shared`, merged by relevance score."""
+    """Searches one team's collection plus `shared` (vector, or vector + keywords)."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -71,21 +128,64 @@ class TeamRetriever(BaseRetriever):
     k: int = 5
     include_superseded: bool = False
     parent: str = "chunk"
+    hybrid: bool = False
 
     @property
     def allowed_collections(self) -> set[str]:
         return {self.team_id, SHARED}
 
-    def _search(self, query: str, k: int) -> list[Document]:
-        """The k best chunks per allowed collection, merged, best first, each with its score."""
+    def _vector_hits(self, embedding: list[float], n: int) -> list[Document]:
+        """The n best chunks by meaning per allowed collection, merged, best first."""
         where = None if self.include_superseded else NOT_SUPERSEDED
-        scored: list[tuple[Document, float]] = []
+        hits: list[Document] = []
         for key in sorted(self.allowed_collections):
-            scored += _store(COLLECTIONS[key]).similarity_search_with_relevance_scores(query, k=k, filter=where)
-        scored.sort(key=lambda pair: pair[1], reverse=True)
-        for doc, score in scored:
-            doc.metadata["score"] = round(score, 4)
-        return [doc for doc, _ in scored]
+            # This call returns cosine distance; relevance = 1 - distance (0 unrelated, 1 identical).
+            for doc, distance in _store(COLLECTIONS[key]).similarity_search_by_vector_with_relevance_scores(
+                embedding, k=n, filter=where
+            ):
+                doc.metadata["score"] = round(1 - distance, 4)
+                hits.append(doc)
+        hits.sort(key=lambda d: d.metadata["score"], reverse=True)
+        return hits
+
+    def _keyword_hits(self, query: str, n: int) -> list[Document]:
+        """The n best chunks by BM25 keyword score, best first; chunks sharing no word are left out."""
+        index, chunks = _keyword_index(self.team_id)
+        scores = index.get_scores(tokenize(query))
+        hits: list[Document] = []
+        for i in sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True):
+            if scores[i] <= 0 or len(hits) == n:
+                break
+            chunk = chunks[i]
+            if not self.include_superseded and chunk.metadata.get("doc_status") == "superseded":
+                continue
+            # A copy, so scores added later never change the cached index.
+            hits.append(Document(id=chunk.id, page_content=chunk.page_content, metadata=dict(chunk.metadata)))
+        return hits
+
+    def _add_vector_scores(self, docs: list[Document], embedding: list[float]) -> None:
+        """Give chunks found only by keywords their vector relevance too (cosine similarity)."""
+        missing: dict[str, list[Document]] = defaultdict(list)
+        for doc in docs:
+            if "score" not in doc.metadata:
+                missing[doc.metadata["collection"]].append(doc)
+        query = np.asarray(embedding)
+        for collection, group in missing.items():
+            got = _store(COLLECTIONS[collection]).get(ids=[d.id for d in group], include=["embeddings"])
+            vectors = dict(zip(got["ids"], got["embeddings"]))
+            for doc in group:
+                v = np.asarray(vectors[doc.id])
+                doc.metadata["score"] = round(float(v @ query / (np.linalg.norm(v) * np.linalg.norm(query))), 4)
+
+    def _search(self, query: str, n: int) -> list[Document]:
+        """Ranked chunk candidates, best first, each with its vector relevance `score`."""
+        embedding = _embeddings().embed_query(query)
+        vector = self._vector_hits(embedding, n)
+        if not self.hybrid:
+            return vector
+        fused = reciprocal_rank_fusion(vector, self._keyword_hits(query, n))
+        self._add_vector_scores(fused, embedding)
+        return fused
 
     def _check(self, docs: list[Document]) -> list[Document]:
         # Second line of defence: a chunk from another team must never come back.
@@ -97,10 +197,16 @@ class TeamRetriever(BaseRetriever):
         return docs
 
     def _parent_documents(self, hits: list[Document]) -> list[Document]:
-        """Group chunk hits by source file and return the k best files, each rebuilt whole."""
+        """Group chunk hits by source file and return the k best files, each rebuilt whole.
+
+        Files are ranked by their best-ranked chunk; a file's score is the highest vector
+        relevance among its hits."""
         best: dict[str, Document] = {}
-        for hit in hits:  # best first, so the first hit per file is its best chunk
-            best.setdefault(hit.metadata["source"], hit)
+        top_score: dict[str, float] = defaultdict(float)
+        for hit in hits:  # best first, so the first hit per file is its best-ranked chunk
+            source = hit.metadata["source"]
+            best.setdefault(source, hit)
+            top_score[source] = max(top_score[source], hit.metadata["score"])
         parents = []
         for source, top in list(best.items())[: self.k]:
             store = _store(COLLECTIONS[top.metadata["collection"]])
@@ -109,7 +215,8 @@ class TeamRetriever(BaseRetriever):
                                   for text, meta in zip(got["documents"], got["metadatas"])])
             chunks.sort(key=lambda c: (c.metadata["section_index"], c.metadata["chunk_index"]))
             metadata = {
-                **top.metadata,  # title, collection, flags, score; chunk_id/section of the best match
+                **top.metadata,  # title, collection, flags; chunk_id/section of the best match
+                "score": top_score[source],
                 "confidential": any(c.metadata["confidential"] for c in chunks),
                 "chunk_ids": [c.metadata["chunk_id"] for c in chunks],
                 "parent": "document",
@@ -120,27 +227,34 @@ class TeamRetriever(BaseRetriever):
     def _get_relevant_documents(
         self, query: str, *, run_manager: CallbackManagerForRetrieverRun
     ) -> list[Document]:
+        hits = self._check(self._search(query, max(CANDIDATES, self.k)))
         if self.parent == "document":
-            return self._parent_documents(self._check(self._search(query, max(CANDIDATES, self.k))))
-        docs = self._check(self._search(query, self.k)[: self.k])
+            return self._parent_documents(hits)
+        docs = hits[: self.k]
         for doc in docs:
             doc.metadata["chunk_ids"] = [doc.metadata["chunk_id"]]
         return docs
 
 
 def get_retriever(
-    team_id: str, k: int = 5, include_superseded: bool = False, parent: str | None = None
+    team_id: str,
+    k: int = 5,
+    include_superseded: bool = False,
+    parent: str | None = None,
+    hybrid: bool | None = None,
 ) -> TeamRetriever:
     """Return the retriever for one team. Raises ValueError for an unknown team or parent mode.
 
     `parent` is "chunk" or "document"; None uses RETRIEVAL_PARENT from config.
+    `hybrid` adds BM25 keyword search to vector search; None uses RETRIEVAL_HYBRID from config.
     """
     if team_id not in TEAMS:
         raise ValueError(f"Unknown team '{team_id}'. Expected one of: {sorted(TEAMS)}")
     parent = parent or settings.retrieval_parent
     if parent not in PARENT_MODES:
         raise ValueError(f"Unknown parent mode '{parent}'. Expected one of: {sorted(PARENT_MODES)}")
-    return TeamRetriever(team_id=team_id, k=k, include_superseded=include_superseded, parent=parent)
+    hybrid = settings.retrieval_hybrid if hybrid is None else hybrid
+    return TeamRetriever(team_id=team_id, k=k, include_superseded=include_superseded, parent=parent, hybrid=hybrid)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     # What a search result is (app/retrieval/retriever.py): "document" returns the whole
     # document behind each matching chunk (parent-document retrieval), "chunk" the chunk itself.
     retrieval_parent: str = "document"
+    # Hybrid search: BM25 keyword search next to vector search, merged by reciprocal rank fusion.
+    retrieval_hybrid: bool = True
 
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"
