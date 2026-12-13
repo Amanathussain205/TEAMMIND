@@ -3,7 +3,9 @@
     answer_question("What is the Q1 2027 target?", team_id="sales") -> RagAnswer
 
 Flow:
-1. Retrieve with get_retriever(team_id): the team's own collection + shared only.
+1. Retrieve with get_retriever(team_id): the team's own collection + shared only. With
+   RETRIEVAL_PARENT=document each context item is a whole document (the TOP_DOCS best),
+   with RETRIEVAL_PARENT=chunk a single chunk (the TOP_K best).
 2. Fallback in code: if the best relevance score is below the threshold, return the
    "no information" answer without calling the LLM.
 3. Otherwise the LLM answers from the numbered context only and cites it as [1], [2].
@@ -25,7 +27,8 @@ from app.core.config import settings
 from app.retrieval.retriever import get_retriever
 
 TEAM_NAMES = {"dev": "Development", "sales": "Sales", "social": "Social Media"}
-TOP_K = 5
+TOP_K = 5  # context items when results are chunks
+TOP_DOCS = 3  # context items when results are whole documents (each about 3,300 characters)
 # Starting value only: choose the final threshold from eval results and log it in DECISIONS.md.
 SCORE_THRESHOLD = 0.30
 NO_ANSWER = "I don't have that information in your team's documents."
@@ -54,7 +57,8 @@ class Source(BaseModel):
     source: str
     document_title: str
     section: str
-    chunk_id: str
+    chunk_id: str  # the matching chunk (for a whole document: its best-matching chunk)
+    chunk_ids: list[str]  # every chunk in this context item, in reading order
     collection: str
     score: float
     confidential: bool
@@ -109,6 +113,7 @@ def to_sources(docs: list[Document], cited: set[int]) -> list[Source]:
             document_title=doc.metadata["document_title"],
             section=doc.metadata["section"],
             chunk_id=doc.metadata["chunk_id"],
+            chunk_ids=doc.metadata.get("chunk_ids", [doc.metadata["chunk_id"]]),
             collection=doc.metadata["collection"],
             score=doc.metadata["score"],
             confidential=doc.metadata["confidential"],
@@ -134,10 +139,16 @@ def generate(question: str, team_id: str, docs: list[Document]) -> str:
 def answer_question(
     question: str,
     team_id: str,
-    k: int = TOP_K,
+    k: int | None = None,
     threshold: float = SCORE_THRESHOLD,
 ) -> RagAnswer:
-    """Answer one question for one team. team_id must come from the trusted backend (JWT)."""
+    """Answer one question for one team. team_id must come from the trusted backend (JWT).
+
+    k is the number of context items; None means TOP_DOCS for whole documents, TOP_K for chunks.
+    The score threshold always applies to the best matching chunk.
+    """
+    if k is None:
+        k = TOP_DOCS if settings.retrieval_parent == "document" else TOP_K
     docs = get_retriever(team_id, k=k).invoke(question)
     top_score = max((d.metadata["score"] for d in docs), default=None)
 

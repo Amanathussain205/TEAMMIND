@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     chroma_dir: str = "storage/chroma"
     sqlite_path: str = "storage/teammind.db"
 
+    # What a search result is (app/retrieval/retriever.py): "document" returns the whole
+    # document behind each matching chunk (parent-document retrieval), "chunk" the chunk itself.
+    retrieval_parent: str = "document"
+
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"
     # "Today" for the assistant (YYYY-MM-DD). The fictional corpus is set in early 2027, so the

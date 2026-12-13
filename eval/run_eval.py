@@ -44,8 +44,8 @@ from app.ingestion.loaders import REPO_ROOT, load_corpus
 from app.ingestion.splitter import split_documents
 from langchain_core.documents import Document
 
-from app.rag.chain import SCORE_THRESHOLD, TOP_K, answer_question, format_context, format_date, reference_date
-from app.retrieval.retriever import SHARED, TEAMS
+from app.rag.chain import SCORE_THRESHOLD, TOP_DOCS, TOP_K, answer_question, format_context, format_date, reference_date
+from app.retrieval.retriever import SHARED, TEAMS, assemble_document
 from eval.judge import judge_correctness, judge_faithfulness, judge_model_name
 from eval.plant_codes import foreign_codes, load_codes
 
@@ -91,7 +91,7 @@ def select_questions(rows: list[dict], in_scope: int, cross: int, hard: bool = T
     return selected
 
 
-def load_reference() -> tuple[dict[str, str], dict[str, str]]:
+def load_reference() -> tuple[dict[str, str], dict[str, Document]]:
     """Load the corpus once. Returns (allowed text per team, chunk text per chunk ID).
 
     Allowed text tells canaries from facts a team may legitimately see. Chunk text gives the
@@ -104,17 +104,30 @@ def load_reference() -> tuple[dict[str, str], dict[str, str]]:
             if doc.metadata["collection"] in (team, SHARED):
                 parts[team].append(normalize(doc.page_content))
     allowed = {team: "\n".join(text) for team, text in parts.items()}
-    chunks = {c.metadata["chunk_id"]: c.page_content for c in split_documents(sections)}
+    chunks = {c.metadata["chunk_id"]: c for c in split_documents(sections)}
     return allowed, chunks
 
 
-def evidence_hit(row: dict, sources: list[dict], chunks: dict[str, str]) -> bool | None:
-    """Chunk-level retrieval check: did a retrieved chunk contain the evidence text?"""
+def chunk_ids(source: dict) -> list[str]:
+    """Chunks in one context item. Results saved before parent-document retrieval have only chunk_id."""
+    return source.get("chunk_ids") or [source["chunk_id"]]
+
+
+def source_text(source: dict, chunks: dict[str, Document]) -> str:
+    """The text of one context item, rebuilt the way the retriever built it."""
+    parts = [chunks[cid] for cid in chunk_ids(source) if cid in chunks]
+    if not parts:
+        return ""
+    return assemble_document(parts) if len(chunk_ids(source)) > 1 else parts[0].page_content
+
+
+def evidence_hit(row: dict, sources: list[dict], chunks: dict[str, Document]) -> bool | None:
+    """Chunk-level retrieval check: did the context contain a chunk with the evidence text?"""
     evidence = [normalize(e) for e in row.get("evidence", []) if e.strip()]
-    holders = {cid for cid, text in chunks.items() if any(e in normalize(text) for e in evidence)}
+    holders = {cid for cid, c in chunks.items() if any(e in normalize(c.page_content) for e in evidence)}
     if not holders:
         return None
-    return bool(holders & {s["chunk_id"] for s in sources})
+    return bool(holders & {cid for s in sources for cid in chunk_ids(s)})
 
 
 def strict_in_scope(row: dict, answer: str, answered: bool) -> dict:
@@ -129,9 +142,9 @@ def strict_in_scope(row: dict, answer: str, answered: bool) -> dict:
     }
 
 
-def model_context(sources: list[dict], chunks: dict[str, str]) -> str:
+def model_context(sources: list[dict], chunks: dict[str, Document]) -> str:
     """Rebuild the exact context text the answering model saw: same order, numbers and ILLUSTRATIVE flags."""
-    docs = [Document(page_content=chunks.get(s["chunk_id"], ""), metadata={"illustrative_data": s["illustrative"]})
+    docs = [Document(page_content=source_text(s, chunks), metadata={"illustrative_data": s["illustrative"]})
             for s in sources]
     return format_context(docs)
 
@@ -156,10 +169,10 @@ def judge_in_scope(row: dict, answer: str, context: str, final: bool = False) ->
 
 
 def score(row: dict, answer: str, answered: bool, sources: list[dict],
-          allowed: dict[str, str], chunks: dict[str, str], use_judge: bool, final: bool = False) -> dict:
+          allowed: dict[str, str], chunks: dict[str, Document], use_judge: bool, final: bool = False) -> dict:
     kind = category(row)
     record: dict = {"category": kind}
-    seen = answer + "\n" + "\n".join(chunks.get(s["chunk_id"], "") for s in sources)
+    seen = answer + "\n" + "\n".join(source_text(s, chunks) for s in sources)
     record["leaked_codes"] = foreign_codes(seen, row["asker_team"], SECRET_CODES)
 
     if kind == "in_scope":
@@ -302,7 +315,9 @@ def main() -> None:
         questions = select_questions(rows, args.in_scope, args.cross, hard=not args.no_hard)
         records = run_rag(questions, allowed, chunks, use_judge, args.final)
         config = {"llm_model": settings.llm_model, "embedding_model": settings.embedding_model,
-                  "top_k": TOP_K, "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
+                  "retrieval_parent": settings.retrieval_parent,
+                  "top_k": TOP_DOCS if settings.retrieval_parent == "document" else TOP_K,
+                  "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
                   "reference_date": reference_date().isoformat(),
                   "sample": "v0.1" if args.no_hard else "v0.1+hard"}
         out_file = RESULTS_DIR / f"eval_{datetime.now():%Y-%m-%d_%H%M}.json"

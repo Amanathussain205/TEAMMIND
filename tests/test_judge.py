@@ -98,7 +98,8 @@ def test_judge_sees_the_same_context_as_the_model():
     from app.rag.chain import format_context
     from eval.run_eval import model_context
 
-    chunks = {"a::s000::c00": "Engagement 4.6%.", "b::s001::c00": "Target above 4%."}
+    chunks = {"a::s000::c00": Document(page_content="Engagement 4.6%."),
+              "b::s001::c00": Document(page_content="Target above 4%.")}
     sources = [{"chunk_id": "a::s000::c00", "illustrative": True},
                {"chunk_id": "b::s001::c00", "illustrative": False}]
     model_saw = format_context([Document(page_content="Engagement 4.6%.", metadata={"illustrative_data": True}),

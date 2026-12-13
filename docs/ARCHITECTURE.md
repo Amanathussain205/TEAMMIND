@@ -75,7 +75,7 @@ flowchart LR
         DB -.-> R
         R --> C{Good match?}
         C -- no --> N[I don't have that information]
-        C -- yes --> G[AI writes answer<br/>from the 5 best chunks]
+        C -- yes --> G[AI writes answer<br/>from the 3 best whole documents]
         G --> O[Answer + sources]
     end
 ```
@@ -202,14 +202,23 @@ ask "as Sales" while logged in as Development.
 
 1. It accepts only `dev`, `sales` or `social`. Anything else raises an error.
 2. The question is turned into an embedding, exactly as the chunks were in Stage A.
-3. It searches **only two boxes**: the team's own box and `shared`. It takes the 5 best matches
-   from each and keeps the overall best 5.
-4. **Superseded documents are filtered out**, so the trap documents with old values never reach
+3. It searches **only two boxes**: the team's own box and `shared`, and ranks the chunks by
+   how well they match.
+4. **Parent-document retrieval (added December 14).** The search runs on the small chunks,
+   which keeps it precise, but the AI does not get the chunks themselves. The hits are grouped
+   by document, the **3 best documents** are kept, and each one is rebuilt **whole**, in reading
+   order, from all its chunks. Our documents are short (about 3,300 characters, at most 6,500),
+   so three whole documents fit easily.
+   **Why:** most misses were "right document, wrong part": the search found the Shield register
+   but returned its intro instead of its finding table, or emails 1, 2 and 4 of a thread but
+   not email 3. With the whole document the answer is always there.
+   `RETRIEVAL_PARENT=chunk` in `.env` switches back to the old behaviour (the 5 best chunks).
+5. **Superseded documents are filtered out**, so the trap documents with old values never reach
    the AI.
-5. **Second lock:** before returning, it checks every chunk's team label. If a chunk from another
+6. **Second lock:** before returning, it checks every chunk's team label. If a chunk from another
    team ever came back (it can't, but if a future bug caused it), the code raises an error
    instead of answering.
-6. Each chunk comes back with its relevance score.
+7. Each result comes back with the relevance score of its best chunk.
 
 ### Step 4: Decide, then let the AI write ([app/rag/chain.py](../app/rag/chain.py))
 
@@ -220,7 +229,7 @@ ask "as Sales" while logged in as Development.
   is clearly off-topic (for example "What's the weather in Lahore?"). TeamMind answers "I don't
   have that information in your team's documents" without calling the AI at all. That is fast,
   free and impossible to trick.
-- **Check 2 (the AI):** otherwise the 5 chunks go to the AI with strict instructions, the
+- **Check 2 (the AI):** otherwise the 3 documents go to the AI with strict instructions, the
   **prompt** (the instructions text given to the model):
 
   - answer **only** from the numbered context;
@@ -440,6 +449,7 @@ shows the empty template.
 | `DEMO_PASSWORD`                        | Password of the six demo users                                                         |
 | `LANGSMITH_*`                          | **LangSmith** records every AI call (prompt, answer, time) on a website, for debugging |
 | `CHROMA_DIR`                           | Where the database is stored                                                           |
+| `RETRIEVAL_PARENT`                     | `document` (default): the AI gets whole documents; `chunk`: the 5 best chunks           |
 
 ---
 
