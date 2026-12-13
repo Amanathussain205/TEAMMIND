@@ -25,7 +25,6 @@ from functools import lru_cache
 from typing import Any
 
 import openai
-
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
