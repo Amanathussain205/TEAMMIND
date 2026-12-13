@@ -316,6 +316,7 @@ def main() -> None:
         records = run_rag(questions, allowed, chunks, use_judge, args.final)
         config = {"llm_model": settings.llm_model, "embedding_model": settings.embedding_model,
                   "retrieval_parent": settings.retrieval_parent, "retrieval_hybrid": settings.retrieval_hybrid,
+                  "retrieval_rerank": settings.retrieval_rerank,
                   "top_k": TOP_DOCS if settings.retrieval_parent == "document" else TOP_K,
                   "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
                   "reference_date": reference_date().isoformat(),

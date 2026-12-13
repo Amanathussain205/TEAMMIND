@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     retrieval_parent: str = "document"
     # Hybrid search: BM25 keyword search next to vector search, merged by reciprocal rank fusion.
     retrieval_hybrid: bool = True
+    # Reranking: the LLM orders the best search hits by relevance (one extra LLM call per question).
+    retrieval_rerank: bool = True
 
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"

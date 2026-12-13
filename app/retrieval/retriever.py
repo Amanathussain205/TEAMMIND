@@ -11,6 +11,13 @@ chunks and their rankings are merged with reciprocal rank fusion (RRF).
 A chunk's `score` is always its vector relevance (0-1), also for chunks found only by
 keywords, so the "I don't know" threshold in app/rag/chain.py keeps its meaning.
 
+Reranking (`rerank=True`, the default from RETRIEVAL_RERANK): the RERANK_CANDIDATES best
+chunks from the search above go to the LLM, which reads them together and orders them by how
+well they answer the question (LangChain's LLMListwiseRerank, the compressor that
+ContextualCompressionRetriever runs). The RERANK_TOP_N best are kept. Search ranks by
+similarity; the reranker judges relevance to this exact question. If the call fails, the
+search order is kept.
+
 Parent-document retrieval (`parent="document"`, the default from RETRIEVAL_PARENT):
 search still runs on the small chunks, which keeps it precise, but each result is the
 whole document a matching chunk came from, rebuilt in order from all its chunks. The
@@ -18,12 +25,15 @@ whole document a matching chunk came from, rebuilt in order from all its chunks.
 `k` best chunks are returned as they are.
 """
 
+import logging
 import re
 from collections import defaultdict
 from functools import lru_cache
 
 import numpy as np
+from langchain.chat_models import init_chat_model
 from langchain_chroma import Chroma
+from langchain_classic.retrievers.document_compressors import LLMListwiseRerank
 from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
@@ -33,6 +43,8 @@ from rank_bm25 import BM25Okapi
 from app.core.config import settings
 from app.ingestion.indexer import COLLECTIONS, get_embeddings, get_vector_store
 
+log = logging.getLogger(__name__)
+
 TEAMS = {"dev", "sales", "social"}
 SHARED = "shared"
 NOT_SUPERSEDED = {"doc_status": {"$ne": "superseded"}}
@@ -41,6 +53,9 @@ PARENT_MODES = {"chunk", "document"}
 CANDIDATES = 20
 # Standard RRF constant: a chunk's fused score is the sum of 1 / (RRF_K + its rank) in each list.
 RRF_K = 60
+# Reranking: chunks the LLM orders, and how many of the best it keeps.
+RERANK_CANDIDATES = 20
+RERANK_TOP_N = 10
 # Words, numbers, IDs with dashes or dots (SS-1207, v3.3) and hashtags (#DukaanDigital).
 TOKEN_RE = re.compile(r"#?\w+(?:[-.]\w+)*")
 
@@ -108,6 +123,32 @@ def _embeddings():
 
 
 @lru_cache
+def _reranker() -> LLMListwiseRerank:
+    """LLM reranker on the answering model (one extra call per question)."""
+    llm = init_chat_model(settings.llm_model, model_provider="openai", api_key=settings.openai_api_key)
+    return LLMListwiseRerank.from_llm(llm, top_n=RERANK_TOP_N)
+
+
+def rerank(query: str, hits: list[Document]) -> list[Document]:
+    """The RERANK_TOP_N most relevant of the first RERANK_CANDIDATES hits, most relevant first.
+
+    Only chunks the team may see reach the LLM: the hits are already team-checked. A failed
+    call (API or output format) keeps the search order, so a question is still answered.
+    """
+    candidates = hits[:RERANK_CANDIDATES]
+    try:
+        ranked = list(_reranker().compress_documents(candidates, query))
+    except Exception as exc:  # the reranker improves order; it must not break answering
+        log.warning("Reranking failed, keeping search order: %s", exc)
+        return candidates[:RERANK_TOP_N]
+    allowed = {id(c) for c in candidates}
+    ranked = [d for d in ranked if id(d) in allowed]  # never more than what went in
+    for position, doc in enumerate(ranked, start=1):
+        doc.metadata["rerank"] = position
+    return ranked
+
+
+@lru_cache
 def _keyword_index(team_id: str) -> tuple[BM25Okapi, list[Document]]:
     """BM25 index over the chunks one team may search (its collection + shared), built once
     from Chroma. A running server keeps it until restart, so restart after re-indexing."""
@@ -129,6 +170,7 @@ class TeamRetriever(BaseRetriever):
     include_superseded: bool = False
     parent: str = "chunk"
     hybrid: bool = False
+    rerank: bool = False
 
     @property
     def allowed_collections(self) -> set[str]:
@@ -228,6 +270,8 @@ class TeamRetriever(BaseRetriever):
         self, query: str, *, run_manager: CallbackManagerForRetrieverRun
     ) -> list[Document]:
         hits = self._check(self._search(query, max(CANDIDATES, self.k)))
+        if self.rerank:
+            hits = rerank(query, hits)
         if self.parent == "document":
             return self._parent_documents(hits)
         docs = hits[: self.k]
@@ -242,11 +286,13 @@ def get_retriever(
     include_superseded: bool = False,
     parent: str | None = None,
     hybrid: bool | None = None,
+    rerank: bool | None = None,
 ) -> TeamRetriever:
     """Return the retriever for one team. Raises ValueError for an unknown team or parent mode.
 
     `parent` is "chunk" or "document"; None uses RETRIEVAL_PARENT from config.
     `hybrid` adds BM25 keyword search to vector search; None uses RETRIEVAL_HYBRID from config.
+    `rerank` lets the LLM reorder the best chunks; None uses RETRIEVAL_RERANK from config.
     """
     if team_id not in TEAMS:
         raise ValueError(f"Unknown team '{team_id}'. Expected one of: {sorted(TEAMS)}")
@@ -254,7 +300,9 @@ def get_retriever(
     if parent not in PARENT_MODES:
         raise ValueError(f"Unknown parent mode '{parent}'. Expected one of: {sorted(PARENT_MODES)}")
     hybrid = settings.retrieval_hybrid if hybrid is None else hybrid
-    return TeamRetriever(team_id=team_id, k=k, include_superseded=include_superseded, parent=parent, hybrid=hybrid)
+    rerank = settings.retrieval_rerank if rerank is None else rerank
+    return TeamRetriever(team_id=team_id, k=k, include_superseded=include_superseded,
+                         parent=parent, hybrid=hybrid, rerank=rerank)
 
 
 if __name__ == "__main__":

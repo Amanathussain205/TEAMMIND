@@ -216,6 +216,15 @@ ask "as Sales" while logged in as Development.
    - Every chunk keeps its *meaning* score (0-1), also one found only by keywords, so the
      "I don't know" limit below still means the same thing.
    `RETRIEVAL_HYBRID=false` in `.env` switches keyword search off.
+   **Reranking (added December 14).** The 20 best chunks from that merged ranking go to the AI
+   in one extra call. It reads them together and orders them by how well they answer *this*
+   question, and the 10 best are kept (LangChain's `LLMListwiseRerank`, the component that
+   `ContextualCompressionRetriever` runs). Search ranks by *similarity*; the reranker judges
+   *relevance*. Example: for "Can we still use #DukaanSmart?" search ranked campaign documents
+   first, while the reranker picked the brand guidelines that list the approved hashtags.
+   The reranker only sees chunks that already passed the team check, can only reorder or drop
+   them, and if its call fails the search order is kept. Cost: one extra AI call and about
+   3-4 seconds per question. `RETRIEVAL_RERANK=false` switches it off.
 4. **Parent-document retrieval (added December 14).** The search runs on the small chunks,
    which keeps it precise, but the AI does not get the chunks themselves. The hits are grouped
    by document, the **3 best documents** are kept, and each one is rebuilt **whole**, in reading
@@ -461,6 +470,7 @@ shows the empty template.
 | `DEMO_PASSWORD`                        | Password of the six demo users                                                         |
 | `LANGSMITH_*`                          | **LangSmith** records every AI call (prompt, answer, time) on a website, for debugging |
 | `CHROMA_DIR`                           | Where the database is stored                                                           |
+| `RETRIEVAL_RERANK`                     | `true` (default): the AI reorders the 20 best hits and keeps 10; `false`: search order  |
 | `RETRIEVAL_HYBRID`                     | `true` (default): keyword + meaning search; `false`: meaning search only               |
 | `RETRIEVAL_PARENT`                     | `document` (default): the AI gets whole documents; `chunk`: the 5 best chunks           |
 
