@@ -1,19 +1,23 @@
-"""Demo users and JWTs. The token carries user_id and team_id.
+"""Passwords and JWTs. Users live in PostgreSQL; the token carries user_id and team_id.
 
-Phase 1 uses hard-coded demo users on purpose (DECISIONS.md, 2026-11-17). They move
-to PostgreSQL with hashed passwords in December; only `authenticate` changes then.
-team_id always comes from the user record here, never from the client.
+team_id always comes from the user's database row, never from the client. Passwords are
+stored only as Argon2 hashes, which cannot be turned back into the password.
 """
 
-import hmac
 from datetime import datetime, timedelta, timezone
 
 import jwt
+from pwdlib import PasswordHash
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.database import UserRow, get_session
 
 ALGORITHM = "HS256"
+_hasher = PasswordHash.recommended()
+# Checked when the username is unknown, so both cases take equally long and the response
+# time does not reveal which usernames exist.
+_DUMMY_HASH = _hasher.hash("no-such-user")
 
 
 class User(BaseModel):
@@ -22,30 +26,28 @@ class User(BaseModel):
     team_id: str
 
 
-# Two demo users per team, named after people in the corpus. All share DEMO_PASSWORD.
-DEMO_USERS = [
-    User(user_id="bilal", name="Bilal Qureshi", team_id="dev"),
-    User(user_id="hira", name="Hira Javed", team_id="dev"),
-    User(user_id="ayesha", name="Ayesha Malik", team_id="sales"),
-    User(user_id="kamran", name="Kamran Shah", team_id="sales"),
-    User(user_id="zara", name="Zara Ahmed", team_id="social"),
-    User(user_id="noor", name="Noor Fatima", team_id="social"),
-]
-USERS = {user.user_id: user for user in DEMO_USERS}
-
-
 class InvalidToken(Exception):
     """The token is missing, expired, tampered with, or names an unknown user."""
 
 
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def find_user(user_id: str) -> tuple[User, str] | None:
+    """The user and their password hash from the database, or None."""
+    with get_session() as session:
+        row = session.get(UserRow, user_id)
+        if row is None:
+            return None
+        return User(user_id=row.user_id, name=row.name, team_id=row.team_id), row.password_hash
+
+
 def authenticate(username: str, password: str) -> User | None:
     """Return the user if the username and password are correct, else None."""
-    user = USERS.get(username.strip().lower())
-    if user is None:
-        return None
-    if not hmac.compare_digest(password.encode(), settings.demo_password.encode()):
-        return None
-    return user
+    found = find_user(username.strip().lower())
+    user, password_hash = found or (None, _DUMMY_HASH)
+    return user if _hasher.verify(password, password_hash) else None
 
 
 def create_access_token(user: User) -> str:
@@ -68,8 +70,8 @@ def user_from_token(token: str) -> User:
     except jwt.PyJWTError as error:
         raise InvalidToken(str(error)) from error
 
-    user = USERS.get(payload["sub"])
-    # The team in the token must still match the user's team on the server.
-    if user is None or payload.get("team_id") != user.team_id:
+    found = find_user(payload["sub"])
+    # The team in the token must still match the user's team in the database.
+    if found is None or payload.get("team_id") != found[0].team_id:
         raise InvalidToken("Unknown user or team mismatch")
-    return user
+    return found[0]

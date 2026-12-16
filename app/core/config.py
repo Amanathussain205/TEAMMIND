@@ -34,11 +34,17 @@ class Settings(BaseSettings):
 
     jwt_secret: str
     jwt_expire_minutes: int = 480
-    # Shared password for the Phase 1 demo users (app/core/auth.py). Not for real accounts.
+    # Starting password of the demo users (app/core/seed.py). Not for real accounts.
     demo_password: str = "teammind-demo"
 
     chroma_dir: str = "storage/chroma"
-    sqlite_path: str = "storage/teammind.db"
+
+    # PostgreSQL (app/core/database.py). Separate values, so a password may contain any character.
+    db_host: str = "localhost"
+    db_port: int = 5432
+    db_name: str = "teammind"
+    db_user: str = "teammind"
+    db_password: str = ""
 
     # What a search result is (app/retrieval/retriever.py): "document" returns the whole
     # document behind each matching chunk (parent-document retrieval), "chunk" the chunk itself.

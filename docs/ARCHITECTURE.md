@@ -190,14 +190,20 @@ March security layer.
 ### Step 1: Log in and get a token ([app/core/auth.py](../app/core/auth.py), [app/api/auth.py](../app/api/auth.py))
 
 There are six demo users, two per team (`bilal` and `hira` in dev, `ayesha` and `kamran` in sales,
-`zara` and `noor` in social), all with the password `DEMO_PASSWORD` from `.env`. A real user
-database comes later.
+`zara` and `noor` in social), stored in the `users` table of **PostgreSQL**, the project's database
+([app/core/database.py](../app/core/database.py)). `python -m app.core.seed` creates the tables and
+these users; they all start with the password `DEMO_PASSWORD` from `.env`.
+
+Passwords are never stored, only their **hash** (Argon2): a scrambled form that cannot be turned
+back. At login the typed password is checked against the hash. A second table, `profiles`, has one
+row per team and waits for the Profile Builder. The database itself refuses a team that does not
+exist. Team documents are not here; they stay in Chroma.
 
 When `ayesha` logs in, the server gives her a **JWT (JSON Web Token)**: a small text "ID card"
 that says *user = ayesha, team = sales, valid for 8 hours*. It carries a **signature** made with a
 server-only secret (`JWT_SECRET`). If anyone changes the team inside the token, the signature
 no longer matches and the server rejects it. The server also checks that the team in the token
-still matches the user's real team.
+still matches the user's real team in the database, on every request.
 
 ### Step 2: Ask through the API ([app/main.py](../app/main.py), [app/api/chat.py](../app/api/chat.py))
 
@@ -466,7 +472,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 136 checks in about a minute. They are the project's safety net: after any change,
+`pytest` runs 144 checks in about a minute. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -480,7 +486,9 @@ they show whether something broke.
 | [test_hybrid_search.py](../tests/test_hybrid_search.py) | Keyword tokens keep IDs like `SS-1207` whole; rank fusion is computed right; each team's keyword index holds only its own and shared chunks; superseded files stay hidden; off-topic questions still score below the limit                                               |
 | [test_rerank.py](../tests/test_rerank.py)       | The reranker's order is used; only 20 chunks reach the AI; it can never add a chunk; a failed call keeps the search order (all with a stand-in, so free)                                                                                                                          |
 | [test_upload.py](../tests/test_upload.py)       | An upload lands only in the uploader's team and other teams cannot find it; the same name replaces the old version; bad or huge files are refused (fake embeddings and a temporary database, so free) |
+| [test_database.py](../tests/test_database.py)   | Passwords are stored only as hashes; seeding twice changes nothing; a token stops working if the user changes team or is deleted; unknown teams are refused; a stopped database gives a clear error |
 
+Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
 no AI calls for it. That is safe because reranking can only reorder or drop chunks that already
 passed the team check, which `test_rerank.py` proves.
@@ -492,7 +500,7 @@ passed the team check, which `test_rerank.py` proves.
 
 | Folder                                          | What's inside                                                                            |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [app/core/](../app/core/)                       | Settings (`config.py` reads `.env`), demo users and tokens (`auth.py`)                   |
+| [app/core/](../app/core/)                       | Settings (`config.py` reads `.env`), database tables (`database.py`), demo users (`seed.py`), passwords and tokens (`auth.py`)                   |
 | [app/api/](../app/api/)                         | The web endpoints: login, chat and upload                                                        |
 | [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer, uploads                                                       |
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
@@ -523,8 +531,9 @@ shows the empty template.
 | `ALLOW_OPUS`                           | The Opus lock; stays `false` until April/May 2027                                      |
 | `JUDGE_RPM`                            | Judge calls per minute (18, under OpenRouter's limit of 20)                            |
 | `JWT_SECRET`, `JWT_EXPIRE_MINUTES`     | The secret that signs login tokens, and their lifetime (8 hours)                       |
-| `DEMO_PASSWORD`                        | Password of the six demo users                                                         |
+| `DEMO_PASSWORD`                        | Starting password of the six demo users                                                         |
 | `LANGSMITH_*`                          | **LangSmith** records every AI call (prompt, answer, time) on a website, for debugging |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The PostgreSQL connection |
 | `CHROMA_DIR`                           | Where the database is stored                                                           |
 | `RETRIEVAL_RERANK`                     | `true` (default): the AI reorders the 20 best hits and keeps 10; `false`: search order  |
 | `RETRIEVAL_HYBRID`                     | `true` (default): keyword + meaning search; `false`: meaning search only               |

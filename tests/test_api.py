@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.main import app
 from app.rag.chain import RagAnswer
 
+pytestmark = pytest.mark.usefixtures("demo_users")
 client = TestClient(app)
 
 

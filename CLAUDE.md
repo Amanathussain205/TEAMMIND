@@ -32,7 +32,7 @@ Manager Insights.
 Stack: Python 3.12 (ChromaDB does not run on 3.14), FastAPI, LangChain, Chroma, LangSmith.
 Answering model is `LLM_MODEL` (GPT-6 Luna) via OpenAI; embeddings `text-embedding-3-small`
 (changing it means re-indexing). Eval judge is Claude via OpenRouter. Later: LangGraph,
-PostgreSQL (users, profiles, chat history, LangGraph checkpointer), MCP, and a React +
+chat history and LangGraph checkpointer in PostgreSQL (users and profiles are there now), MCP, and a React +
 TypeScript `frontend/` (Vite, Tailwind CSS, shadcn/ui). **No Streamlit** for the UI — the user
 rejected it (`streamlit` is still pinned in requirements.txt; remove when the frontend starts).
 
@@ -44,7 +44,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 | Month | Plan | Status |
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
-| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload done (16 Dec). Next: PostgreSQL, profiles, baselines |
+| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec). Next: profiles, baselines |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals; minimal React Login + Chat | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -66,6 +66,7 @@ the repo root as modules.
 
 ```powershell
 pip install -r requirements-dev.txt
+python -m app.core.seed                     # create PostgreSQL tables + demo users (safe to repeat)
 python -m app.ingestion.indexer --reset    # rebuild Chroma index after corpus/loader/splitter changes
 pytest                                      # all tests
 pytest tests/test_splitter.py::<name>       # one test
@@ -76,11 +77,11 @@ python -m eval.run_eval [--no-judge] [--no-hard] [--regrade <file>] [--final]
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
 
-Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload` and `test_rerank` are
+Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database` and `test_rerank` are
 offline and free. `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in
 `test_parent_retrieval` need the built index in `storage/chroma` and an OpenAI key (embeddings).
 `tests/conftest.py` turns reranking off for every test (autouse fixture); a test that wants it
-passes `rerank=True`.
+passes `rerank=True`. It also gives every test an in-memory SQLite database; tests never use PostgreSQL.
 
 ## Architecture
 
@@ -106,7 +107,8 @@ chunk scores below `SCORE_THRESHOLD` (0.30), otherwise prompts with numbered con
 `REFERENCE_DATE` (default 2027-03-03, because the corpus is set in early 2027); an answer
 containing `NO_ANSWER` is detected in code. `format_context` marks ILLUSTRATIVE items.
 
-**API** (`app/api`): demo users in `app/core/auth.py` (two per team, shared `DEMO_PASSWORD`),
+**API** (`app/api`): users in PostgreSQL (`app/core/database.py`), demo users from `app/core/seed.py` (two per team,
+starting with `DEMO_PASSWORD`),
 JWT login; `POST /chat` takes only `question` (`extra="forbid"`), team comes from the token.
 
 **Eval** (`eval/`): `run_eval.py` runs 67 dev questions (v0.1 sample of 36 + table/multi_hop/
@@ -116,7 +118,7 @@ scores are computed in code. The faithfulness judge must get the same context th
 model saw (`model_context` rebuilds it with `format_context`). Results go to `eval/results/`.
 
 **Placeholders for later phases** (empty files/packages): `app/agents` (+ `tools/`),
-`app/profiles`, `app/security`, `app/core/database.py`, `baselines/`.
+`app/profiles`, `app/security`, `baselines/`.
 
 ## Rules that must hold
 

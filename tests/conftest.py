@@ -1,7 +1,10 @@
 """Shared test setup."""
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 
+from app.core import database, seed
 from app.core.config import settings
 
 
@@ -14,3 +17,19 @@ def no_llm_reranking(monkeypatch):
     on it. A test that wants the reranker passes rerank=True to get_retriever.
     """
     monkeypatch.setattr(settings, "retrieval_rerank", False)
+
+
+@pytest.fixture(autouse=True)
+def test_database(monkeypatch):
+    """Every test gets its own empty in-memory database, so PostgreSQL is never needed or changed."""
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    for module in (database, seed):
+        monkeypatch.setattr(module, "get_engine", lambda: engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def demo_users(test_database):
+    """The database with its tables and the six demo users."""
+    seed.seed()

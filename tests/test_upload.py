@@ -18,6 +18,7 @@ from app.ingestion import indexer, uploads
 from app.main import app
 from app.retrieval import retriever
 
+pytestmark = pytest.mark.usefixtures("demo_users")
 client = TestClient(app)
 TEAM_USERS = {"dev": "bilal", "sales": "ayesha", "social": "zara"}
 

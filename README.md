@@ -20,6 +20,23 @@ copy .env.example .env   # then fill in the keys
 After pulling new code, run `pip install -r requirements-dev.txt` again (December added `rank-bm25`)
 and rebuild the index if the loader or splitter changed.
 
+### Database (once)
+
+Needs PostgreSQL (18 is tested) running on your machine. In PowerShell, create a database user and a
+database; `createuser` first asks for a new password for `teammind`, then both ask for the password
+of the `postgres` admin:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\createuser.exe" -h localhost -U postgres --pwprompt teammind
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -h localhost -U postgres -O teammind teammind
+```
+
+Put the `teammind` password in `.env` as `DB_PASSWORD`, then create the tables and demo users:
+
+```powershell
+python -m app.core.seed
+```
+
 ## Run (Phase 1 + December search work)
 
 With the virtual environment activated, from the project root:
@@ -41,7 +58,7 @@ With the virtual environment activated, from the project root:
 
 The judge runs on Claude through OpenRouter (`JUDGE_PROVIDER=openrouter`, `OPENROUTER_API_KEY`): `JUDGE_MODEL` (Sonnet 5.5) for development runs, `FINAL_JUDGE_MODEL` (Opus 5.5) with `--final`. Opus is locked in code until `ALLOW_OPUS=true` is set in `.env`; keep it `false` until the final evaluation (April/May 2027). Results are saved to `eval/results/`; a regraded file is named after its judge, e.g. `<file>_regraded_claude-sonnet-5.5.json`.
 
-Open http://127.0.0.1:8000/docs, click **Authorize** and log in as a demo user. All demo users share `DEMO_PASSWORD` from `.env` (default `teammind-demo`):
+Open http://127.0.0.1:8000/docs, click **Authorize** and log in as a demo user. All demo users start with `DEMO_PASSWORD` from `.env` (default `teammind-demo`); give one their own with `python -m app.core.seed --set-password ayesha`:
 
 | Team | Users |
 |---|---|
@@ -57,7 +74,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 
 | Folder | Contents |
 |---|---|
-| `app/core` | Config (loads `.env`), demo users and JWT auth; database setup (December) |
+| `app/core` | Config (loads `.env`), PostgreSQL tables, demo users (`seed.py`), passwords and JWT auth |
 | `app/api` | FastAPI routers |
 | `app/ingestion` | Loaders, table-aware splitter, indexer, uploads |
 | `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results |

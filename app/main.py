@@ -4,9 +4,15 @@ Run from the project root:  uvicorn app.main:app --reload
 Interactive docs:           http://127.0.0.1:8000/docs
 """
 
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from app.api import auth, chat, documents
+
+log = logging.getLogger(__name__)
 
 app = FastAPI(
     title="TeamMind",
@@ -17,6 +23,13 @@ app = FastAPI(
 app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(documents.router)
+
+
+@app.exception_handler(OperationalError)
+def database_unavailable(request: Request, error: OperationalError) -> JSONResponse:
+    """PostgreSQL is stopped or not set up: say so, without showing connection details."""
+    log.error("Database error: %s", error)
+    return JSONResponse({"detail": "The database is not available"}, status_code=503)
 
 
 @app.get("/health", tags=["system"])
