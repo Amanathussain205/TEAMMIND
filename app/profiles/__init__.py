@@ -1,1 +1,1 @@
-"""Phase 2 (Dec): TeamProfile schema + extraction chain."""
+"""Profile Builder: the team profile form and storage (store.py) and its extraction (builder.py)."""

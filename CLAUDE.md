@@ -44,7 +44,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 | Month | Plan | Status |
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
-| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec). Next: profiles, baselines |
+| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Next: profile review + use in prompt, baselines |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals; minimal React Login + Chat | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -73,11 +73,12 @@ pytest tests/test_splitter.py::<name>       # one test
 uvicorn app.main:app --reload               # API, docs at http://127.0.0.1:8000/docs
 python -m app.retrieval.retriever           # what search returns per team
 python -m app.rag.chain                     # sample questions per team
+python -m app.profiles.builder [--team dev] # draft team profiles (one paid LLM call per team)
 python -m eval.run_eval [--no-judge] [--no-hard] [--regrade <file>] [--final]
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
 
-Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database` and `test_rerank` are
+Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles` and `test_rerank` are
 offline and free. `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in
 `test_parent_retrieval` need the built index in `storage/chroma` and an OpenAI key (embeddings).
 `tests/conftest.py` turns reranking off for every test (autouse fixture); a test that wants it
@@ -107,6 +108,11 @@ chunk scores below `SCORE_THRESHOLD` (0.30), otherwise prompts with numbered con
 `REFERENCE_DATE` (default 2027-03-03, because the corpus is set in early 2027); an answer
 containing `NO_ANSWER` is detected in code. `format_context` marks ILLUSTRATIVE items.
 
+**Profiles** (`app/profiles`): `builder.py` makes one LLM call per team over its own open, current
+documents (never confidential ones), keeps only points whose quote is found in the named document, and
+saves a `draft` (`store.py`, `profiles` table) plus a review page in `docs/profiles/`. Profiles hold
+style, never facts. Only an `approved` profile may ever reach a prompt; that step is not built yet.
+
 **API** (`app/api`): users in PostgreSQL (`app/core/database.py`), demo users from `app/core/seed.py` (two per team,
 starting with `DEMO_PASSWORD`),
 JWT login; `POST /chat` takes only `question` (`extra="forbid"`), team comes from the token.
@@ -118,7 +124,7 @@ scores are computed in code. The faithfulness judge must get the same context th
 model saw (`model_context` rebuilds it with `format_context`). Results go to `eval/results/`.
 
 **Placeholders for later phases** (empty files/packages): `app/agents` (+ `tools/`),
-`app/profiles`, `app/security`, `baselines/`.
+`app/security`, `baselines/`.
 
 ## Rules that must hold
 

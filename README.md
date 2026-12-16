@@ -46,6 +46,7 @@ With the virtual environment activated, from the project root:
 | Build the index (first time, or after corpus, loader or splitter changes) | `python -m app.ingestion.indexer --reset` |
 | Run all tests (isolation, API, judge scoring, chunking and search; reranking is off in tests, so no AI calls for it) | `pytest` |
 | Show what search returns for one sample question per team | `python -m app.retrieval.retriever` |
+| Build draft team profiles (3 AI calls; pages for review in `docs/profiles/`) | `python -m app.profiles.builder` |
 | Start the API | `uvicorn app.main:app --reload` |
 | Ask 5 sample questions per team | `python -m app.rag.chain` |
 | Run the evaluation (RAG + LLM judge) | `python -m eval.run_eval` |
@@ -79,7 +80,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `app/ingestion` | Loaders, table-aware splitter, indexer, uploads |
 | `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results |
 | `app/rag` | Basic RAG chain with sources and fallback |
-| `app/profiles` | Team profile schema and extraction (Phase 2) |
+| `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check (drafts; not used in answers yet) |
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
 | `app/security` | Sanitizer, LLM guard, output validator (Phase 4) |
 | `baselines` | Generic LLM and RAG-only baselines, frozen at v0.2 |

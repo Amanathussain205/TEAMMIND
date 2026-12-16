@@ -183,6 +183,23 @@ while the server is running, using the same load → split → embed → store s
 Uploaded text is not yet checked for hidden instructions (prompt injection); that is part of the
 March security layer.
 
+### Learning how a team writes: the Profile Builder ([app/profiles/](../app/profiles/))
+
+A **team profile** is a one-page description of *how* a team writes and works: tone, key terms,
+preferences, answer format and things to avoid. It never holds facts such as prices or dates;
+those come from the documents, with a citation.
+
+1. **Collect.** Only the team's own current corpus documents, without confidential paragraphs or
+   restricted documents, because a profile will go into every prompt. Uploaded files are not included.
+2. **Extract.** One AI call reads them all (about 25,000 characters per team) and fills a fixed form.
+   Every point must name its document and copy a short quote from it.
+3. **Verify.** Code removes every point whose quote is not really in that document, and stops if a
+   secret code appears. This proves the quote is real, not that it was understood correctly.
+4. **Save as a draft**, in the `profiles` table and as a page in [docs/profiles/](profiles/) that
+   people check. An approved profile is never overwritten by accident.
+
+Drafts do not affect answers. Approving a profile and adding it to the prompt is the next step.
+
 ---
 
 ## 5. Stage B: answering a question
@@ -196,7 +213,7 @@ these users; they all start with the password `DEMO_PASSWORD` from `.env`.
 
 Passwords are never stored, only their **hash** (Argon2): a scrambled form that cannot be turned
 back. At login the typed password is checked against the hash. A second table, `profiles`, has one
-row per team and waits for the Profile Builder. The database itself refuses a team that does not
+row per team, filled by the Profile Builder. The database itself refuses a team that does not
 exist. Team documents are not here; they stay in Chroma.
 
 When `ayesha` logs in, the server gives her a **JWT (JSON Web Token)**: a small text "ID card"
@@ -472,7 +489,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 144 checks in about a minute. They are the project's safety net: after any change,
+`pytest` runs 158 checks in about a minute. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -487,6 +504,7 @@ they show whether something broke.
 | [test_rerank.py](../tests/test_rerank.py)       | The reranker's order is used; only 20 chunks reach the AI; it can never add a chunk; a failed call keeps the search order (all with a stand-in, so free)                                                                                                                          |
 | [test_upload.py](../tests/test_upload.py)       | An upload lands only in the uploader's team and other teams cannot find it; the same name replaces the old version; bad or huge files are refused (fake embeddings and a temporary database, so free) |
 | [test_database.py](../tests/test_database.py)   | Passwords are stored only as hashes; seeding twice changes nothing; a token stops working if the user changes team or is deleted; unknown teams are refused; a stopped database gives a clear error |
+| [test_profiles.py](../tests/test_profiles.py)   | A profile is built only from the team's own open, current text, with no secret codes; points with invented quotes are removed; an approved profile is not overwritten (fake AI, so free) |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
@@ -505,7 +523,8 @@ passed the team check, which `test_rerank.py` proves.
 | [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer, uploads                                                       |
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
 | [app/rag/](../app/rag/)                         | Stage B: `answer_question`, the prompt and the fallback                                  |
-| `app/profiles/`, `app/agents/`, `app/security/` | Empty placeholders for later phases (team profiles, LangGraph agents, security guards)   |
+| [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage and extraction                                |
+| `app/agents/`, `app/security/`                  | Empty placeholders for later phases (LangGraph agents, security guards)                  |
 | `baselines/`                                    | Placeholder for the two comparison systems (December)                                    |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |
 | [eval/](../eval/)                               | Exam runner, judge, secret-code planter, question sets and saved results (never indexed) |
