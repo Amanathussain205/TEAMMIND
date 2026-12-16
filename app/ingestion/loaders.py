@@ -3,6 +3,7 @@
 import csv
 from collections.abc import Iterator
 from pathlib import Path
+from typing import BinaryIO
 
 import docx
 from docx.document import Document as DocxDocument
@@ -59,19 +60,24 @@ def _make_doc(blocks: list[tuple[str, str]], heading: str, row: dict, confidenti
     return Document(page_content=f"Document: {row['document_title']}\nSection: {heading}\n\n" + body, metadata=metadata)
 
 
-def load_docx(path: Path | str, manifest_row: dict) -> Iterator[Document]:
-    """Yield one Document per Heading 2 section; fail if the file has none."""
+def load_docx(path: Path | str | BinaryIO, manifest_row: dict, intro_heading: str | None = None) -> Iterator[Document]:
+    """Yield one Document per Heading 2 section; fail if the file has none.
+
+    Text before the first Heading 2 is skipped (in the corpus it is the title block), unless
+    `intro_heading` is given: then it becomes a section with that name. Uploads use this, so a
+    file without Heading 2 styles is still indexed in full.
+    """
     count = 0
-    for document in _iter_sections(path, manifest_row):
+    for document in _iter_sections(path, manifest_row, intro_heading):
         count += 1
         yield document
     if count == 0:
         raise ValueError(f"No 'Heading 2' sections found in {path}")
 
 
-def _iter_sections(path: Path | str, manifest_row: dict) -> Iterator[Document]:
-    doc = docx.Document(str(path))
-    heading: str | None = None
+def _iter_sections(path: Path | str | BinaryIO, manifest_row: dict, intro_heading: str | None) -> Iterator[Document]:
+    doc = docx.Document(str(path) if isinstance(path, Path) else path)
+    heading: str | None = intro_heading
     buffer: list[tuple[str, str]] = []
 
     def flush():

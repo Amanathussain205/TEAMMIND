@@ -6,7 +6,7 @@ Interactive docs:           http://127.0.0.1:8000/docs
 
 from fastapi import FastAPI
 
-from app.api import auth, chat
+from app.api import auth, chat, documents
 
 app = FastAPI(
     title="TeamMind",
@@ -16,6 +16,7 @@ app = FastAPI(
 
 app.include_router(auth.router)
 app.include_router(chat.router)
+app.include_router(documents.router)
 
 
 @app.get("/health", tags=["system"])

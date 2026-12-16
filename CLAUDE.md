@@ -44,7 +44,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 | Month | Plan | Status |
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
-| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec). Next: upload, PostgreSQL, profiles, baselines |
+| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload done (16 Dec). Next: PostgreSQL, profiles, baselines |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals; minimal React Login + Chat | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -76,7 +76,7 @@ python -m eval.run_eval [--no-judge] [--no-hard] [--regrade <file>] [--final]
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
 
-Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX) and `test_rerank` are
+Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload` and `test_rerank` are
 offline and free. `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in
 `test_parent_retrieval` need the built index in `storage/chroma` and an OpenAI key (embeddings).
 `tests/conftest.py` turns reranking off for every test (autouse fixture); a test that wants it
@@ -91,6 +91,8 @@ Document with `confidential=true`. `splitter.py` is table-aware: tables never sh
 prose and stay whole up to `TABLE_CHUNK_SIZE` (3,500), prose splits at 800/150. Every chunk starts
 with a `Document:` / `Section:` header and has a fixed ID `<source>::sNNN::cNN`.
 `indexer.py` upserts into four Chroma collections (`COLLECTIONS`) using cosine distance.
+`uploads.py` (`index_upload`) adds one DOCX to the JWT user's team collection; `--reset` drops
+uploads from the index (originals stay in `storage/uploads/`), so reset before an eval.
 
 **Retrieval** (`app/retrieval/retriever.py`): `get_retriever(team_id)` is the *only* path to the
 collections. Pipeline: vector + BM25 (top 20 each) → reciprocal rank fusion → LLM listwise rerank
@@ -114,7 +116,7 @@ scores are computed in code. The faithfulness judge must get the same context th
 model saw (`model_context` rebuilds it with `format_context`). Results go to `eval/results/`.
 
 **Placeholders for later phases** (empty files/packages): `app/agents` (+ `tools/`),
-`app/profiles`, `app/security`, `app/core/database.py`, `app/api/documents.py`, `baselines/`.
+`app/profiles`, `app/security`, `app/core/database.py`, `baselines/`.
 
 ## Rules that must hold
 

@@ -151,13 +151,18 @@ def rerank(query: str, hits: list[Document]) -> list[Document]:
 @lru_cache
 def _keyword_index(team_id: str) -> tuple[BM25Okapi, list[Document]]:
     """BM25 index over the chunks one team may search (its collection + shared), built once
-    from Chroma. A running server keeps it until restart, so restart after re-indexing."""
+    from Chroma. Uploads refresh it (`refresh_keyword_index`); restart after running the indexer."""
     chunks: list[Document] = []
     for key in sorted({team_id, SHARED}):
         got = _store(COLLECTIONS[key]).get(include=["documents", "metadatas"])
         chunks += [Document(id=i, page_content=text, metadata=meta)
                    for i, text, meta in zip(got["ids"], got["documents"], got["metadatas"])]
     return BM25Okapi([tokenize(c.page_content) for c in chunks]), chunks
+
+
+def refresh_keyword_index() -> None:
+    """Forget the cached BM25 indexes, so the next search also finds newly uploaded chunks."""
+    _keyword_index.cache_clear()
 
 
 class TeamRetriever(BaseRetriever):

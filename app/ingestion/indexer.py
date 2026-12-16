@@ -54,12 +54,32 @@ def group_by_collection(chunks: list[Document]) -> dict[str, list[Document]]:
     return groups
 
 
+def replace_document(chunks: list[Document], team_id: str) -> bool:
+    """Store one uploaded document in its team's collection. Returns True if it replaced an older version.
+
+    New chunks are written before old ones are removed, so a failed embedding call leaves
+    the previous version in place.
+    """
+    sources = {chunk.metadata["source"] for chunk in chunks}
+    if len(sources) != 1 or any(chunk.metadata["collection"] != team_id for chunk in chunks):
+        raise ValueError("Expected the chunks of one document, all belonging to the uploading team")
+    store = get_vector_store(COLLECTIONS[team_id])
+    old_ids = set(store.get(where={"source": sources.pop()}, include=[])["ids"])
+    new_ids = [chunk.id for chunk in chunks]
+    store.add_documents(chunks, ids=new_ids)
+    stale = old_ids - set(new_ids)
+    if stale:
+        store.delete(ids=list(stale))
+    return bool(old_ids)
+
+
 def index_corpus(reset: bool = False) -> dict[str, int]:
     """Load, split, embed and store the whole corpus. Returns chunk counts per collection.
 
     Chunks are written with their fixed IDs, so running this again overwrites them
     instead of adding duplicates. Use reset=True after removing or renaming files,
-    so chunks that no longer exist are deleted too.
+    so chunks that no longer exist are deleted too. A reset also removes uploaded documents
+    from the index (their files stay in storage/uploads), which gives the eval a clean corpus.
     """
     chunks = split_documents(list(load_corpus()))
     groups = group_by_collection(chunks)
@@ -79,7 +99,7 @@ def index_corpus(reset: bool = False) -> dict[str, int]:
         stored = len(store.get(include=[])["ids"])
         if stored != len(documents):
             print(f"Warning: '{name}' holds {stored} chunks but the corpus has {len(documents)}. "
-                  "Run with --reset to remove old chunks.")
+                  "These are uploads or old chunks; --reset removes both.")
         counts[name] = stored
 
     return counts

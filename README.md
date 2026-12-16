@@ -51,13 +51,15 @@ Open http://127.0.0.1:8000/docs, click **Authorize** and log in as a demo user. 
 
 To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /chat` with `{"question": "..."}`; the team always comes from the token.
 
+`POST /documents/upload` adds a `.docx` file (up to 10 MB and 40,000 characters) to your own team's documents; uploading the same file name again replaces it. Originals are kept in `storage/uploads/<team>/`. Rebuilding with `--reset` removes uploads from the index, so do that before an eval run to measure the clean corpus; upload the files again afterwards if you need them.
+
 ## Layout
 
 | Folder | Contents |
 |---|---|
 | `app/core` | Config (loads `.env`), demo users and JWT auth; database setup (December) |
 | `app/api` | FastAPI routers |
-| `app/ingestion` | Loaders, table-aware splitter, indexer |
+| `app/ingestion` | Loaders, table-aware splitter, indexer, uploads |
 | `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results |
 | `app/rag` | Basic RAG chain with sources and fallback |
 | `app/profiles` | Team profile schema and extraction (Phase 2) |
@@ -68,7 +70,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |
 | `docs` | Non-code project documents: dataset fact register, readable question lists (never ingested) |
 | `frontend` | React + TypeScript website (Vite, Tailwind CSS, shadcn/ui), from January |
-| `storage` | Chroma index (git-ignored, rebuilt by the indexer) |
+| `storage` | Chroma index (rebuilt by the indexer) and uploaded files; git-ignored |
 
 Design choices are logged in [DECISIONS.md](DECISIONS.md).
 

@@ -164,6 +164,25 @@ together. This is what lets TeamMind search by meaning instead of by exact words
 - The database lives in the `storage/chroma/` folder on your computer. It is not stored in git,
   because the indexer can always rebuild it.
 
+### Adding one document: upload ([app/ingestion/uploads.py](../app/ingestion/uploads.py), [app/api/documents.py](../app/api/documents.py))
+
+The indexer fills the boxes with the whole corpus. `POST /documents/upload` adds **one** Word file
+while the server is running, using the same load → split → embed → store steps.
+
+- **The team comes from the token**, so the file can only go into the uploader's own box.
+- **Checks first:** only `.docx`, at most 10 MB and 40,000 characters (the AI reads whole
+  documents, so a huge file would make every answer slow and expensive). Damaged or empty files
+  are refused with a clear message.
+- **Same file name = new version.** New chunks are saved before old ones are deleted, so if
+  something fails while embedding, the old version is still there.
+- **No `Heading 2` needed.** Text before the first heading goes into a section called "Introduction".
+- The keyword index is refreshed, so the file is searchable immediately.
+- The original file is kept in `storage/uploads/<team>/`. `--reset` clears uploads from the
+  database, which gives the exam a clean corpus.
+
+Uploaded text is not yet checked for hidden instructions (prompt injection); that is part of the
+March security layer.
+
 ---
 
 ## 5. Stage B: answering a question
@@ -191,6 +210,7 @@ send requests to:
 | `POST /auth/login` | username + password → token                         |
 | `GET /auth/me`     | who am I (read from the token)                       |
 | `POST /chat`       | `{"question": "..."}` + token → answer with sources |
+| `POST /documents/upload` | a `.docx` file + token → stored in your team's box |
 | `GET /health`      | "is the server running?"                             |
 
 `/chat` accepts **only the question**. If the request also contains `team_id`, it is rejected
@@ -316,7 +336,7 @@ The whole project rests on this, so it is enforced in several independent layers
 | Layer                     | Where                                 | What stops a leak                                               |
 | --------------------------- | --------------------------------------- | ----------------------------------------------------------------- |
 | Separate boxes            | Chroma collections                    | Each team's chunks are stored apart                             |
-| Team comes from the token | `app/api/chat.py`, `app/core/auth.py` | The user cannot pick a team; a tampered token is rejected       |
+| Team comes from the token | `app/api/chat.py`, `app/api/documents.py`, `app/core/auth.py` | The user cannot pick a team; a tampered token is rejected       |
 | One door                  | `get_retriever(team_id)`              | No other code path reaches the documents                        |
 | Second lock               | `TeamRetriever`                       | A chunk from another team raises an error instead of being used |
 | Secret codes              | `eval/plant_codes.py`                 | Makes a leak detectable as an exact string (below)              |
@@ -446,7 +466,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 117 checks in about a minute. They are the project's safety net: after any change,
+`pytest` runs 136 checks in about a minute. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -459,6 +479,7 @@ they show whether something broke.
 | [test_parent_retrieval.py](../tests/test_parent_retrieval.py) | Whole documents are rebuilt in reading order; the judge sees exactly the document text the AI saw; chunk mode still works                                                                                                                                          |
 | [test_hybrid_search.py](../tests/test_hybrid_search.py) | Keyword tokens keep IDs like `SS-1207` whole; rank fusion is computed right; each team's keyword index holds only its own and shared chunks; superseded files stay hidden; off-topic questions still score below the limit                                               |
 | [test_rerank.py](../tests/test_rerank.py)       | The reranker's order is used; only 20 chunks reach the AI; it can never add a chunk; a failed call keeps the search order (all with a stand-in, so free)                                                                                                                          |
+| [test_upload.py](../tests/test_upload.py)       | An upload lands only in the uploader's team and other teams cannot find it; the same name replaces the old version; bad or huge files are refused (fake embeddings and a temporary database, so free) |
 
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
 no AI calls for it. That is safe because reranking can only reorder or drop chunks that already
@@ -472,8 +493,8 @@ passed the team check, which `test_rerank.py` proves.
 | Folder                                          | What's inside                                                                            |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [app/core/](../app/core/)                       | Settings (`config.py` reads `.env`), demo users and tokens (`auth.py`)                   |
-| [app/api/](../app/api/)                         | The web endpoints: login and chat                                                        |
-| [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer                                                       |
+| [app/api/](../app/api/)                         | The web endpoints: login, chat and upload                                                        |
+| [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer, uploads                                                       |
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
 | [app/rag/](../app/rag/)                         | Stage B: `answer_question`, the prompt and the fallback                                  |
 | `app/profiles/`, `app/agents/`, `app/security/` | Empty placeholders for later phases (team profiles, LangGraph agents, security guards)   |
@@ -482,7 +503,7 @@ passed the team check, which `test_rerank.py` proves.
 | [eval/](../eval/)                               | Exam runner, judge, secret-code planter, question sets and saved results (never indexed) |
 | [docs/](./)                                     | This guide, the readable question lists, the fact register (never indexed)               |
 | [tests/](../tests/)                             | Automatic tests                                                                          |
-| `storage/`                                      | The Chroma database (rebuilt by the indexer, not in git)                                 |
+| `storage/`                                      | The Chroma database (rebuilt by the indexer) and uploaded files; not in git                                 |
 
 ---
 
