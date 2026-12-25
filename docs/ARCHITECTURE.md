@@ -197,8 +197,12 @@ those come from the documents, with a citation.
    secret code appears. This proves the quote is real, not that it was understood correctly.
 4. **Save as a draft**, in the `profiles` table and as a page in [docs/profiles/](profiles/) that
    people check. An approved profile is never overwritten by accident.
+5. **Approve.** A person corrects the draft in `data/profiles/<team>.json`, and
+   `python -m app.profiles.approve` saves it as approved. The corrected text goes through the same
+   checks as the AI's text, because people make mistakes too. If one file has a problem, nothing is
+   saved. This pattern is called **human-in-the-loop**: AI drafts, code checks, a person decides.
 
-Drafts do not affect answers. Approving a profile and adding it to the prompt is the next step.
+Profiles do not affect answers yet. Adding the approved ones to the prompt is the next step.
 
 ---
 
@@ -505,6 +509,7 @@ they show whether something broke.
 | [test_upload.py](../tests/test_upload.py)       | An upload lands only in the uploader's team and other teams cannot find it; the same name replaces the old version; bad or huge files are refused (fake embeddings and a temporary database, so free) |
 | [test_database.py](../tests/test_database.py)   | Passwords are stored only as hashes; seeding twice changes nothing; a token stops working if the user changes team or is deleted; unknown teams are refused; a stopped database gives a clear error |
 | [test_profiles.py](../tests/test_profiles.py)   | A profile is built only from the team's own open, current text, with no secret codes; points with invented quotes are removed; an approved profile is not overwritten (fake AI, so free) |
+| [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
@@ -523,7 +528,7 @@ passed the team check, which `test_rerank.py` proves.
 | [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer, uploads                                                       |
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
 | [app/rag/](../app/rag/)                         | Stage B: `answer_question`, the prompt and the fallback                                  |
-| [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage and extraction                                |
+| [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage, extraction, approval                                |
 | `app/agents/`, `app/security/`                  | Empty placeholders for later phases (LangGraph agents, security guards)                  |
 | `baselines/`                                    | Placeholder for the two comparison systems (December)                                    |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |

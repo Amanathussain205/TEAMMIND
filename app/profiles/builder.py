@@ -109,19 +109,29 @@ def verify_profile(profile: TeamProfile, documents: dict[str, str]) -> tuple[Tea
 
 
 def to_markdown(team_id: str, stored: StoredProfile) -> str:
-    """One readable page for the human review."""
-    lines = [
-        f"# {TEAM_NAMES[team_id]} team profile ({stored.status})",
-        "",
-        "Written by AI from this team's documents. Please compare each point with the document it",
-        "names and write down anything that is **wrong**, **missing** or **invented**.",
-    ]
+    """One readable page: for the human review while a draft, for reference once approved."""
+    lines = [f"# {TEAM_NAMES[team_id]} team profile ({stored.status})", ""]
+    if stored.status == "approved":
+        lines += [
+            "Drafted by AI from this team's documents, then corrected and approved by a person.",
+            f"To change it, edit `data/profiles/{team_id}.json` and run `python -m app.profiles.approve`.",
+        ]
+    else:
+        lines += [
+            "Written by AI from this team's documents. Please compare each point with the document it",
+            "names and write down anything that is **wrong**, **missing** or **invented**.",
+        ]
     for section, title in SECTIONS.items():
         lines += ["", f"## {title}", ""]
         for number, point in enumerate(getattr(stored.profile, section), start=1):
             text = f"**{point.term}**: {point.meaning}" if isinstance(point, KeyTerm) else point.text
             lines += [f"{number}. {text}", f"   - *{point.document}*: \"{point.quote}\""]
     return "\n".join(lines) + "\n"
+
+
+def write_page(team_id: str, stored: StoredProfile) -> None:
+    REVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    (REVIEW_DIR / f"{team_id}.md").write_text(to_markdown(team_id, stored), encoding="utf-8")
 
 
 def build_profile(team_id: str, replace_approved: bool = False) -> tuple[StoredProfile, list[Point | KeyTerm]]:
@@ -138,8 +148,7 @@ def build_profile(team_id: str, replace_approved: bool = False) -> tuple[StoredP
     if SECRET_CODE.search(stored.model_dump_json()):
         raise PermissionError(f"A secret code appeared in the '{team_id}' profile; nothing was saved")
     save_profile(team_id, stored)
-    REVIEW_DIR.mkdir(parents=True, exist_ok=True)
-    (REVIEW_DIR / f"{team_id}.md").write_text(to_markdown(team_id, stored), encoding="utf-8")
+    write_page(team_id, stored)
     return stored, removed
 
 

@@ -1,16 +1,16 @@
-# Social Media team profile (draft)
+# Social Media team profile (approved)
 
-Written by AI from this team's documents. Please compare each point with the document it
-names and write down anything that is **wrong**, **missing** or **invented**.
+Drafted by AI from this team's documents, then corrected and approved by a person.
+To change it, edit `data/profiles/social.json` and run `python -m app.profiles.approve`.
 
 ## Tone
 
-1. Sound friendly, simple and useful to small shops.
+1. In public posts and replies, sound friendly, simple and useful to small shops.
    - *ShelfSense Brand Voice and Platform Guidelines*: "friendly, simple and useful to small shops."
-2. Use English and Roman Urdu where it helps clarity, and keep sentences short.
+2. In public posts and replies, mix English and Roman Urdu where it helps clarity, and keep sentences short. LinkedIn is the exception: use professional English.
    - *ShelfSense Brand Voice and Platform Guidelines*: "Use a mix of English and Roman Urdu where it improves clarity. Keep sentences short."
-3. In community replies, acknowledge the question, explain the next step and avoid arguing.
-   - *Community Management and Customer Escalation Guide*: "Acknowledge the question, provide only verified information, explain the next step and avoid arguing."
+3. In community replies, acknowledge the question, give only verified information, explain the next step and avoid arguing. If the answer is unknown, say the team will verify it.
+   - *Community Management and Customer Escalation Guide*: "Acknowledge the question, provide only verified information, explain the next step and avoid arguing. Never mock competitors. If the answer is unknown, say the team will verify it"
 
 ## Key terms
 
@@ -22,21 +22,15 @@ names and write down anything that is **wrong**, **missing** or **invented**.
    - *Dukaan Digital Campaign Strategy and Brief*: "Dukaan Digital is the Social Media campaign"
 4. **#ShelfSense**: A main hashtag used for ShelfSense content.
    - *ShelfSense Brand Voice and Platform Guidelines*: "The main hashtags are #ShelfSense and #DukaanDigital."
-5. **#DukaanDigital**: A main campaign hashtag used where relevant.
-   - *Dukaan Digital Campaign Strategy and Brief*: "Use #ShelfSense and #DukaanDigital where relevant."
+5. **#DukaanDigital**: The campaign hashtag, also used as the tag that links an inquiry to the campaign.
+   - *Campaign Performance Measurement and Reporting Standard*: "Use the #DukaanDigital campaign tag where appropriate and record source platform."
 6. **beta**: A pilot phase that should not be presented as general public availability.
    - *Monthly Social Media Content Calendar — February 2027*: "Explain the beta as a pilot with 20 shops, not general public availability."
-7. **ShelfSense v4.0**: The product version name used consistently in campaign content.
-   - *ShelfSense Brand Voice and Platform Guidelines*: "Use “ShelfSense v4.0” and “Awaaz” consistently."
-8. **handoff**: Routing a campaign inquiry to Sales and recording its source and status.
+7. **handoff**: Routing a campaign inquiry to Sales and recording its source and status.
    - *Dukaan Digital Campaign Strategy and Brief*: "Social Media records source platform, campaign tag, date, inquiry topic and handoff status."
-9. **lead qualification**: A Sales responsibility, distinct from Social Media recording or routing an inquiry.
-   - *Campaign Performance Measurement and Reporting Standard*: "Sales owns lead qualification and pipeline stages."
-10. **CRM**: Evidence used to confirm whether an inquiry became a won deal or paying shop.
-   - *Campaign Performance Measurement and Reporting Standard*: "only Sales/CRM evidence can confirm whether an inquiry became a won deal or paying shop."
-11. **scheduled**: The wording used for a future milestone, rather than saying it is available now.
+8. **scheduled**: The wording used for a future milestone, rather than saying it is available now.
    - *ShelfSense Brand Voice and Platform Guidelines*: "Use “scheduled” for future milestones, not “available now.”"
-12. **ILLUSTRATIVE SYNTHETIC DATA — NOT ACTUAL COMPANY PERFORMANCE**: The label required beside fabricated figures in training or demo reports.
+9. **ILLUSTRATIVE SYNTHETIC DATA — NOT ACTUAL COMPANY PERFORMANCE**: The label required beside fabricated figures in training or demo reports.
    - *Campaign Performance Measurement and Reporting Standard*: "label it “ILLUSTRATIVE SYNTHETIC DATA — NOT ACTUAL COMPANY PERFORMANCE”."
 
 ## Preferences
@@ -47,21 +41,29 @@ names and write down anything that is **wrong**, **missing** or **invented**.
    - *Community Management and Customer Escalation Guide*: "Route pricing, demonstrations and purchase questions to Sales. Route technical behavior, bugs and release-scope questions to Development"
 3. When reusing an idea across platforms, adapt its format and caption instead of copying it unchanged.
    - *Monthly Social Media Content Calendar — February 2027*: "If one idea is reused, adapt the format and caption rather than copying identical content across every channel."
-4. Keep inquiry records separate from Sales qualification and pipeline outcomes.
-   - *Social Media Monthly Report Template and Sample Interpretation*: "Social Media records inquiries and hands them to Sales. Sales determines qualification and pipeline stage."
+4. Do not call a comment, click or inquiry a qualified lead or a sale; Sales decides that.
+   - *Dukaan Digital Campaign Strategy and Brief*: "Social Media must not label every comment or click as a qualified lead."
 5. Record asset ownership so revisions and approvals can be traced.
    - *Social Media Editorial and Creative Approval Workflow*: "The owner of each asset must be recorded so that revisions and approvals are traceable."
+6. Send payment disputes, account access problems and possible data exposure to the support or leadership channel, not to Sales or Development.
+   - *Community Management and Customer Escalation Guide*: "Escalate complaints involving payment disputes, account access or possible data exposure to the appropriate support/leadership channel"
+7. Treat every post as a draft until the team lead has approved it.
+   - *Social Media Editorial and Creative Approval Workflow*: "factual review, lead approval, scheduling, publication and performance review."
 
 ## Answer format
 
-1. For Instagram, use concise captions paired with relevant visuals.
-   - *ShelfSense Brand Voice and Platform Guidelines*: "use concise captions and relevant visuals."
+1. For Instagram, use concise captions with relevant visuals; emojis are allowed.
+   - *ShelfSense Brand Voice and Platform Guidelines*: "emojis are permitted; use concise captions and relevant visuals."
 2. For LinkedIn posts, use professional English and no emojis.
    - *ShelfSense Brand Voice and Platform Guidelines*: "use professional English and no emojis."
-3. Structure performance reports with separate sections for the reporting period, platform, publishing, metrics and inquiries.
-   - *Campaign Performance Measurement and Reporting Standard*: "Recommended sections: reporting period; platform; planned posts; published posts; reach; impressions; engagement rate; follower change; inquiries;"
-4. Separate actual results from targets and forecasts in reports.
-   - *Campaign Performance Measurement and Reporting Standard*: "Separate actual results from targets and forecasts."
+3. Structure performance reports as period, platform, planned and published posts, metrics, inquiries, qualified handoffs, top and low content, audience questions and action items. Keep actual results separate from targets and forecasts.
+   - *Campaign Performance Measurement and Reporting Standard*: "Recommended sections: reporting period; platform; planned posts; published posts; reach; impressions; engagement rate; follower change; inquiries; qualified handoffs; top-performing content; low-performing content; audience questions; action items. Separate actual results from targets and forecasts."
+4. For Facebook, adapt the caption for a broader community conversation.
+   - *ShelfSense Brand Voice and Platform Guidelines*: "adapt the caption for a broader community conversation."
+5. For TikTok, use short video storytelling; emojis are allowed.
+   - *ShelfSense Brand Voice and Platform Guidelines*: "emojis are permitted and short video storytelling is suitable."
+6. When writing a content brief, include objective, audience, platform, key message, approved product fact, format, call to action, campaign tag, asset owner, copy owner and due date.
+   - *Social Media Editorial and Creative Approval Workflow*: "Every content brief includes objective, audience, platform, key message, approved product fact, format, call to action, campaign tag, asset owner, copy owner and due date."
 
 ## Avoid
 
@@ -75,3 +77,7 @@ names and write down anything that is **wrong**, **missing** or **invented**.
    - *Campaign Performance Measurement and Reporting Standard*: "Do not create invented campaign results and present them as actual performance."
 5. In public replies, do not request passwords or sensitive account details.
    - *Community Management and Customer Escalation Guide*: "do not request passwords or sensitive account details in public comments."
+6. Do not translate product names or change official feature names, even in Roman Urdu text.
+   - *ShelfSense Brand Voice and Platform Guidelines*: "Do not translate product names or alter official feature names."
+7. Do not use a client's story without the client's explicit permission.
+   - *Monthly Social Media Content Calendar — February 2027*: "Any client story must have explicit client permission."

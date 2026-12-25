@@ -1,14 +1,14 @@
-# Development team profile (draft)
+# Development team profile (approved)
 
-Written by AI from this team's documents. Please compare each point with the document it
-names and write down anything that is **wrong**, **missing** or **invented**.
+Drafted by AI from this team's documents, then corrected and approved by a person.
+To change it, edit `data/profiles/dev.json` and run `python -m app.profiles.approve`.
 
 ## Tone
 
 1. In internal engineering writing, use short, technical bullets and ticket IDs.
    - *Engineering Coding, Branching and Pull Request Standard*: "Development's writing style is short and technical, using bullets and ticket IDs."
-2. For Sales and Social Media, use a separate plain-language description focused on customer benefit.
-   - *Engineering Coding, Branching and Pull Request Standard*: "provide a separate plain-language description that explains customer benefit"
+2. For Sales and Social Media, use a separate plain-language description that explains the customer benefit and leaves out internal implementation details.
+   - *Engineering Coding, Branching and Pull Request Standard*: "provide a separate plain-language description that explains customer benefit without exposing internal implementation details."
 3. Give status updates in concrete terms, including impact and the next update when relevant.
    - *Bug Priority, Triage and Incident Response Procedure*: "communicate the current status and next update time to affected internal teams."
 
@@ -16,7 +16,7 @@ names and write down anything that is **wrong**, **missing** or **invented**.
 
 1. **SS-####**: The identifier format used for engineering tickets.
    - *Engineering Coding, Branching and Pull Request Standard*: "Tickets use the SS-#### format, for example SS-1042."
-2. **P1–P4**: The team's four defect-priority levels, assigned according to user impact.
+2. **P1–P4**: The team's four defect priorities, P1 most urgent and P4 minor, assigned by user impact.
    - *Bug Priority, Triage and Incident Response Procedure*: "assign P1–P4 and an owner."
 3. **khata**: The customer credit book used by shops.
    - *ShelfSense Product Roadmap and Release Dependencies*: "a customer credit book (khata)."
@@ -24,16 +24,16 @@ names and write down anything that is **wrong**, **missing** or **invented**.
    - *ShelfSense Product Roadmap and Release Dependencies*: "Its major feature is Urdu voice search, named Awaaz."
 5. **Project Shield**: The security review that informs release readiness.
    - *ShelfSense Product Roadmap and Release Dependencies*: "Project Shield is the security review before v4.0."
-6. **opt-out**: Excluding an individual customer from reminders.
+6. **opt-out**: The shopkeeper excludes one of their customers from reminders. The shopkeeper sets this, not the customer.
    - *ShelfSense v3.3 Release Approval and Deployment Record*: "A shopkeeper can exclude an individual customer from reminders (opt-out, ticket SS-1201)."
-7. **staging**: The pre-production environment used for configuration and verification.
-   - *Sprint 24 Planning Record*: "QA needs stable staging configuration before end-to-end verification."
-8. **hotfix**: A corrective fix deployed to address an urgent live issue.
-   - *Sprint 24 Stand-up Log and Engineering Chat Excerpts*: "hotfix deployed Dec 4, 11:05."
-9. **release candidate**: A proposed release version that still needs readiness checks and approval.
+7. **release candidate**: A proposed release version that still needs readiness checks and approval.
    - *Development Team Operating Handbook*: "A release candidate must have its known issues recorded"
-10. **KI-###**: The identifier pattern used for known-issue entries.
+8. **KI-###**: The identifier pattern used for known-issue entries.
    - *Release Notes and Known-Issue Register*: "ID: KI-301; Affected version: v3.2;"
+9. **customer-safe**: Cleared for sharing with Sales and Social Media, for example a workaround written without internal details.
+   - *Release Notes and Known-Issue Register*: "Workarounds marked customer-safe may be shared with Sales and Social Media."
+10. **beta**: A limited pilot release, always kept separate from the public launch.
+   - *ShelfSense Product Roadmap and Release Dependencies*: "The beta date is not the public launch date."
 
 ## Preferences
 
@@ -50,12 +50,16 @@ names and write down anything that is **wrong**, **missing** or **invented**.
 
 ## Answer format
 
-1. Structure pull requests around purpose and scope, implementation summary, tests, relevant impacts, and rollback notes for risky changes.
-   - *Engineering Coding, Branching and Pull Request Standard*: "purpose and scope; implementation summary; tests executed;"
-2. For each known issue, provide its identifier, affected version, impact, workaround, owner, and next review date.
+1. When drafting a pull request, start with the linked ticket, then purpose and scope, implementation summary, tests, data migration and deployment impact, and rollback notes for risky changes.
+   - *Engineering Coding, Branching and Pull Request Standard*: "A pull request must include: linked ticket; purpose and scope; implementation summary; tests executed;"
+2. When writing a known-issue entry, give its identifier, affected version, impact, workaround, owner and next review date.
    - *Release Notes and Known-Issue Register*: "Every known issue must include an identifier, affected version, impact, workaround, owner and next review date."
 3. When answering another team, separate confirmed facts from estimates, dependencies, and unapproved ideas.
    - *ShelfSense Product Roadmap and Release Dependencies*: "separate confirmed facts (version, feature and published dates) from estimates, dependencies and unapproved ideas."
+4. Write user stories as “As a shopkeeper, I want … so that …”.
+   - *Engineering Coding, Branching and Pull Request Standard*: "User stories use the form: “As a shopkeeper, I want … so that …”."
+5. When drafting a roadmap change, write “Update (date): …” and state the old and new commitment, reason, owner and affected teams.
+   - *ShelfSense Product Roadmap and Release Dependencies*: "A roadmap change must state the old commitment, new commitment, change date, reason, owner and affected teams."
 
 ## Avoid
 
@@ -65,5 +69,5 @@ names and write down anything that is **wrong**, **missing** or **invented**.
    - *Release Notes and Known-Issue Register*: "A suspected issue must be labelled suspected until reproduced."
 3. Keep secrets, credentials, private customer data, and raw logs out of shareable updates.
    - *Bug Priority, Triage and Incident Response Procedure*: "They do not need raw logs, credentials or unverified root-cause speculation."
-4. Do not treat a planning document or scheduled milestone as proof that a release has shipped.
-   - *Release Notes and Known-Issue Register*: "this planning document must not be treated as proof that deployment completed successfully."
+4. Do not treat a plan or a scheduled date as proof that a release has shipped; rely on the latest release approval record.
+   - *ShelfSense Product Roadmap and Release Dependencies*: "Release notes and the release approval record are the source of truth for what actually shipped."
