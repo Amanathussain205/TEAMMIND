@@ -1,6 +1,6 @@
 # How TeamMind works
 
-A plain-language guide to everything built so far (updated December 14, 2026, after the search work).
+A plain-language guide to everything built so far (updated December 26, 2026, at version `v0.2`).
 Read it top to bottom once; after that, use the headings to jump to a part.
 New words are in **bold** the first time and explained right there; they are also in the
 [glossary](#13-glossary) at the end.
@@ -652,11 +652,14 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 
 | I want to…                                         | Command                                                      |
 | ----------------------------------------------------- | -------------------------------------------------------------- |
+| Create the user tables and demo users (once)        | `python -m app.core.seed`                                    |
 | Rebuild the database after a document change        | `python -m app.ingestion.indexer --reset`                    |
 | Re-plant secret codes after editing a document      | `python -m eval.plant_codes`, then rebuild the database      |
 | Run all tests                                       | `pytest`                                                     |
 | Start the API, then open http://127.0.0.1:8000/docs | `uvicorn app.main:app --reload`                              |
 | Ask 5 sample questions per team in the terminal     | `python -m app.rag.chain`                                    |
+| Draft the team profiles (3 AI calls)                | `python -m app.profiles.builder`                             |
+| Save the reviewed profiles as approved (free)       | `python -m app.profiles.approve`                             |
 | Run the exam with the judge (about $0.60)           | `python -m eval.run_eval`                                    |
 | Run the exam for free (word match only)             | `python -m eval.run_eval --no-judge`                         |
 | Run the exam with the team profiles in the prompt   | `python -m eval.run_eval --profile`                          |
@@ -672,13 +675,13 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 
 | When            | What                                    | In plain words                                                                                                                |
 | ----------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Dec             | Comparison systems                      | Done Dec 26: no documents 0%, all teams in one box 73%, TeamMind 88% correct                                                  |
-| Dec             | Team profiles                           | Built, reviewed and approved Dec 25; can go into the prompt since Dec 26, switched on once the evaluation shows it helps       |
+| Dec (done)      | Comparison systems                      | Done Dec 26, now frozen: no documents 0%, all teams in one box 73%, TeamMind 88% correct |
+| Dec (done)      | Team profiles                           | Built, reviewed and approved Dec 25. They can go into the prompt but stay off: they won 6, then 9 of 15 blind style comparisons, and the target was 10 |
 | Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
-| Jan 1–15        | Volume 1: a public website              | A well-designed login and chat page, put online with usage limits, uploads off and only the fictional data                    |
+| Jan 1–15 (next) | Volume 1: a public website              | Screen designs first, then a login and chat page, put online with usage limits, uploads off and only the fictional data |
 | Jan             | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, with chat memory (PostgreSQL) |
 | Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |
-| Mar             | Cross-team questions, security, website | Teams ask each other safe questions; prompt-injection guards; React website                                                   |
+| Mar             | Cross-team questions, security, more pages | Teams ask each other safe questions; prompt-injection guards; Documents, Profile and Approvals pages on the website |
 | Apr–May        | Final evaluation and thesis             | Hidden test set, Opus judge, charts, demo video                                                                               |
 
 Every design decision, with its date and reason, is logged in [DECISIONS.md](../DECISIONS.md).

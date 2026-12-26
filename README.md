@@ -17,8 +17,8 @@ pip install -r requirements-dev.txt
 copy .env.example .env   # then fill in the keys
 ```
 
-After pulling new code, run `pip install -r requirements-dev.txt` again (December added `rank-bm25`)
-and rebuild the index if the loader or splitter changed.
+After pulling new code, run `pip install -r requirements-dev.txt` again
+(December added the search and database packages) and rebuild the index if the loader or splitter changed.
 
 ### Database (once)
 
@@ -37,7 +37,7 @@ Put the `teammind` password in `.env` as `DB_PASSWORD`, then create the tables a
 python -m app.core.seed
 ```
 
-## Run (Phase 1 + December search work)
+## Run
 
 With the virtual environment activated, from the project root:
 
@@ -112,7 +112,8 @@ Each step has a switch in `.env`: `RETRIEVAL_HYBRID`, `RETRIEVAL_RERANK` (`true`
 `RETRIEVAL_PARENT` (`document`/`chunk`).
 
 The team's approved profile can be added to the answering prompt, so answers follow the team's own
-style: `PROFILE_IN_PROMPT` (`false` until the evaluation shows that it helps).
+style: `PROFILE_IN_PROMPT`. It stays `false`: in two blind style checks the profiles won 6, then 9 of 15
+writing tasks, and the target was 10.
 
 Results on the 67-question dev set (Sonnet judge), each step added on top of the previous one:
 

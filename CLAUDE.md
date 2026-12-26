@@ -45,7 +45,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
 | Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2`. Next: Volume 1 |
-| 1–15 Jan 2027 | **Volume 1**: well-designed React frontend (login, chat, sources, a look per team), then a public deployment with usage limits, uploads off and only the fictional data. Anything not ready by 15 Jan moves to March | Not started |
+| 1–15 Jan 2027 | **Volume 1**: well-designed React frontend (login, chat, sources, a look per team), then a public deployment with usage limits, uploads off and only the fictional data. Anything not ready by 15 Jan moves to March | Design approved (26 Dec): https://claude.ai/artifact/GaiZ42Znw6Nx9mRS5i2wZg. React not started |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals, added to the Volume 1 site | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -116,7 +116,7 @@ documents (never confidential ones), keeps only points whose quote is found in t
 saves a `draft` (`store.py`, `profiles` table) plus a review page in `docs/profiles/`. Profiles hold
 style, never facts. The reviewed text lives in `data/profiles/<team>.json`; `approve.py`
 checks it again (form, quotes, secret codes) and saves it as `approved`. Only an `approved` profile may
-ever reach a prompt. With `PROFILE_IN_PROMPT=true` (default false until the eval passes),
+ever reach a prompt. With `PROFILE_IN_PROMPT=true` (default false; it stays off, the style check failed twice),
 `prompt.py` adds the point texts, never their quotes, between the rules and the context; when it is off, the
 prompt must stay exactly the one without profiles.
 
