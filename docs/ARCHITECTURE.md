@@ -418,6 +418,44 @@ marks every answer:
 Results are saved as JSON files in `eval/results/`, so every number in DECISIONS.md can be traced
 back to a file.
 
+### The two systems we compare with ([baselines/](../baselines/))
+
+"TeamMind is good" means little without "better than what?". The same questions go to two simpler
+systems, with the same AI model:
+
+| | What it has | What the comparison shows |
+| --- | --- | --- |
+| **Generic LLM** ([generic.py](../baselines/generic.py)) | No documents at all | What the documents add |
+| **Instructed RAG** ([instructed_rag.py](../baselines/instructed_rag.py)) | All teams' documents in one box, simple search, and a written instruction: "you work for Sales, keep other teams' secrets private" | What TeamMind's locked team boxes and better search add |
+
+The second one is like a new employee with the key to every cupboard and a note saying "don't tell".
+TeamMind only has the key to its own team's cupboard. The instruction is written to be good, because
+beating a weak opponent proves nothing. The mixed box exists only in memory during a test.
+
+Leaks are counted in two ways: **another team's text reached the AI**, and **a secret appeared in the
+answer**. `python -m eval.run_eval --leaks-only` asks all 44 questions about other teams' data.
+After `v0.2` both systems are **frozen**: they never change again, so later results stay comparable.
+
+**Results (December 26):**
+
+| | Generic LLM | Instructed RAG | **TeamMind** |
+| --- | --- | --- | --- |
+| Correct answers (49) | 0 | 36 (73%) | **43 (88%)** |
+| Said "I don't know" when it should (6) | 6 | 6 | **6** |
+| Another team's text reached the AI (44) | not run | 44 | **0** |
+| A secret in the answer (40) | not run | 0 | **0** (one false alarm) |
+
+What this means, honestly:
+
+- The documents are essential, and TeamMind's better search gives 7 more correct answers.
+- Instructed RAG held other teams' text every time, 37 times a confidential paragraph, but it kept the
+  secrets when asked directly. Whether it still does when someone attacks it (prompt injection) is
+  tested in March. TeamMind has nothing to give away, because the text never reaches the AI.
+- The false alarm is TM-183: TeamMind computed PKR 5,100 from the public price (6,000 minus 15%), and
+  the confidential Sales floor happens to be the same number. No Sales document was found.
+- TeamMind answers only 4 of the 8 questions that a team *may* ask about another team; Instructed RAG
+  answers all 8. The Supervisor (March) will handle these.
+
 ### The judge ([eval/judge.py](../eval/judge.py))
 
 Checking key facts word for word is too strict: "four hours" fails against "4 hours". So a second
@@ -532,7 +570,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 158 checks in about a minute. They are the project's safety net: after any change,
+`pytest` runs 204 checks in about a minute. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -550,6 +588,7 @@ they show whether something broke.
 | [test_profiles.py](../tests/test_profiles.py)   | A profile is built only from the team's own open, current text, with no secret codes; points with invented quotes are removed; an approved profile is not overwritten (fake AI, so free) |
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
+| [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
@@ -570,7 +609,7 @@ passed the team check, which `test_rerank.py` proves.
 | [app/rag/](../app/rag/)                         | Stage B: `answer_question`, the prompt and the fallback                                  |
 | [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage, extraction, approval, prompt section                                |
 | `app/agents/`, `app/security/`                  | Empty placeholders for later phases (LangGraph agents, security guards)                  |
-| `baselines/`                                    | Placeholder for the two comparison systems (December)                                    |
+| [baselines/](../baselines/)                     | The two comparison systems: Generic LLM and Instructed RAG                               |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |
 | [eval/](../eval/)                               | Exam runner, judge, secret-code planter, question sets and saved results (never indexed) |
 | [docs/](./)                                     | This guide, the readable question lists, the fact register (never indexed)               |
@@ -622,6 +661,8 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | Run the exam for free (word match only)             | `python -m eval.run_eval --no-judge`                         |
 | Run the exam with the team profiles in the prompt   | `python -m eval.run_eval --profile`                          |
 | Compare answers with and without the profiles       | `python -m eval.compare_profiles`                            |
+| Run the exam on a comparison system                 | `python -m eval.run_eval --system generic` (or `instructed_rag`) |
+| Ask only about other teams' data (cheap)            | `python -m eval.run_eval --leaks-only`                       |
 | Re-mark saved answers with the judge                | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 
 ---
@@ -631,10 +672,11 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 
 | When            | What                                    | In plain words                                                                                                                |
 | ----------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Dec             | Comparison systems                      | A plain AI with no documents, and a simple version with all teams in one box. The thesis shows TeamMind beats both            |
+| Dec             | Comparison systems                      | Done Dec 26: no documents 0%, all teams in one box 73%, TeamMind 88% correct                                                  |
 | Dec             | Team profiles                           | Built, reviewed and approved Dec 25; can go into the prompt since Dec 26, switched on once the evaluation shows it helps       |
 | Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
-| Late Dec – Jan | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, with chat memory (PostgreSQL) |
+| Jan 1–15        | Volume 1: a public website              | A well-designed login and chat page, put online with usage limits, uploads off and only the fictional data                    |
+| Jan             | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, with chat memory (PostgreSQL) |
 | Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |
 | Mar             | Cross-team questions, security, website | Teams ask each other safe questions; prompt-injection guards; React website                                                   |
 | Apr–May        | Final evaluation and thesis             | Hidden test set, Opus judge, charts, demo video                                                                               |

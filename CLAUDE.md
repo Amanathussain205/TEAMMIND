@@ -44,8 +44,9 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 | Month | Plan | Status |
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
-| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Next: baselines |
-| Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals; minimal React Login + Chat | Not started |
+| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2`. Next: Volume 1 |
+| 1–15 Jan 2027 | **Volume 1**: well-designed React frontend (login, chat, sources, a look per team), then a public deployment with usage limits, uploads off and only the fictional data. Anything not ready by 15 Jan moves to March | Not started |
+| Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals, added to the Volume 1 site | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
 | May 2027 | Delivery, thesis, viva | — |
@@ -75,12 +76,12 @@ python -m app.retrieval.retriever           # what search returns per team
 python -m app.rag.chain                     # sample questions per team
 python -m app.profiles.builder [--team dev] # draft team profiles (one paid LLM call per team)
 python -m app.profiles.approve [--team dev] # save reviewed data/profiles/*.json as approved (free)
-python -m eval.run_eval [--no-judge] [--no-hard] [--profile] [--regrade <file>] [--final]
+python -m eval.run_eval [--no-judge] [--no-hard] [--profile] [--system generic|instructed_rag] [--leaks-only] [--regrade <file>] [--final]
 python -m eval.compare_profiles             # access check + blind style comparison, with vs without profiles
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
 
-Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles`, `test_approve`, `test_profile_prompt` and `test_rerank` are
+Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles`, `test_approve`, `test_profile_prompt`, `test_baselines` and `test_rerank` are
 offline and free. `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in
 `test_parent_retrieval` need the built index in `storage/chroma` and an OpenAI key (embeddings).
 `tests/conftest.py` turns reranking off for every test (autouse fixture); a test that wants it
@@ -131,12 +132,16 @@ model saw (`model_context` rebuilds it with `format_context`). `compare_profiles
 without the profile: a blind judge (`judge_style`) sees each pair in both orders. Results go to `eval/results/`.
 
 **Placeholders for later phases** (empty files/packages): `app/agents` (+ `tools/`),
-`app/security`, `baselines/`.
+`app/security`.
+
+**Baselines** (`baselines/`): `generic.py` (no documents) and `instructed_rag.py` (every team's chunks in one
+in-memory collection, plain top-5 vector search, a hand-written team instruction). Run them with
+`run_eval --system`. They are frozen at `v0.2`: do not improve them afterwards, and never import them in `app/`.
 
 ## Rules that must hold
 
 - **Team isolation is enforced in code, never by prompt.** Never let a client choose `team_id`;
-  never query a Chroma collection except through `get_retriever`. `TeamRetriever._check` raises
+  never query a Chroma collection except through `get_retriever` (only `baselines/instructed_rag.py` mixes teams, on purpose). `TeamRetriever._check` raises
   on a foreign chunk; keep it. The reranker may only reorder or drop chunks.
 - **Secret codes** (`NL-<TEAM>-XXXXXX`) are planted in confidential paragraphs; leak checks in
   tests and eval are exact string matches against `eval/datasets/secret_codes.csv`.

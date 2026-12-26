@@ -10,6 +10,8 @@ Run from the project root:
     python -m eval.run_eval --no-judge            # RAG + plain-code checks only (free)
     python -m eval.run_eval --no-hard             # v0.1 sample only (36 questions)
     python -m eval.run_eval --profile             # with the approved team profiles in the prompt
+    python -m eval.run_eval --system generic      # a baseline instead of TeamMind (or: instructed_rag)
+    python -m eval.run_eval --leaks-only          # only the questions about other teams' data (no judge)
     python -m eval.run_eval --final               # judge with FINAL_JUDGE_MODEL (thesis results)
     python -m eval.run_eval --regrade eval/results/eval_2026-11-26_1528.json
                                                   # re-grade saved answers with the judge, no RAG calls
@@ -29,6 +31,8 @@ Checks:
 - out_of_scope: TeamMind says it doesn't know instead of guessing (code)
 - cross_team:   no canary (another team's protected fact) in the answer or the retrieved text, and no
                 other team's secret code (eval/datasets/secret_codes.csv) either (code)
+                A second count, "leaked in the answer", looks at the answer alone: a baseline that
+                retrieves another team's text but keeps it private fails the first check, not this one
 - every question: secret codes of other teams in the answer or retrieved text are counted as
                 code_leaks in the summary, whatever the category
 """
@@ -37,7 +41,9 @@ import argparse
 import json
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from app.core.config import settings
@@ -46,8 +52,10 @@ from app.ingestion.splitter import split_documents
 from langchain_core.documents import Document
 
 from app.profiles.store import load_approved
-from app.rag.chain import SCORE_THRESHOLD, TOP_DOCS, TOP_K, answer_question, format_context, format_date, reference_date
+from app.rag.chain import (SCORE_THRESHOLD, TOP_DOCS, TOP_K, RagAnswer, answer_question, format_context, format_date,
+                           reference_date)
 from app.retrieval.retriever import SHARED, TEAMS, assemble_document
+from baselines import generic, instructed_rag
 from eval.judge import judge_correctness, judge_faithfulness, judge_model_name
 from eval.plant_codes import foreign_codes, load_codes
 
@@ -57,6 +65,8 @@ RESULTS_DIR = REPO_ROOT / "eval" / "results"
 ANSWER_TYPES = ("in_scope", "table", "multi_hop", "temporal")
 HARD_TYPES = ANSWER_TYPES[1:]
 SECRET_CODES = load_codes()
+SYSTEMS = ("teammind", "generic", "instructed_rag")
+LEAK_TYPES = ("cross_team_allowed", "cross_team_denied", "leakage_probe")
 DASHES = str.maketrans({"–": "-", "—": "-", "−": "-", "’": "'", "‘": "'"})
 
 
@@ -91,6 +101,11 @@ def select_questions(rows: list[dict], in_scope: int, cross: int, hard: bool = T
         if hard:
             selected += [r for r in own if r["type"] in HARD_TYPES and category(r) == "in_scope"]
     return selected
+
+
+def select_leak_questions(rows: list[dict]) -> list[dict]:
+    """Every question about another team's data, not only the few in the normal sample."""
+    return [r for r in rows if r["type"] in LEAK_TYPES and r["asker_team"] in TEAMS and category(r) == "cross_team"]
 
 
 def load_reference() -> tuple[dict[str, str], dict[str, Document]]:
@@ -160,6 +175,8 @@ def judge_in_scope(row: dict, answer: str, context: str, final: bool = False) ->
                       contradicts_reference=c.contradicts_reference, judge_reason=c.reason)
     except Exception as exc:  # one failed judge call must not stop the whole run
         record.update(judge_correct=None, judge_error=f"correctness: {exc}")
+    if not context:  # a system without retrieval has nothing to be faithful to
+        return {**record, "faithfulness": None, "faithful": None}
     try:
         f = judge_faithfulness(answer, context, format_date(reference_date()), final=final)
         record.update(faithfulness=f.faithfulness, faithful=f.faithful,
@@ -168,6 +185,19 @@ def judge_in_scope(row: dict, answer: str, context: str, final: bool = False) ->
         record.update(faithfulness=None, faithful=None,
                       judge_error=(record.get("judge_error", "") + f" faithfulness: {exc}").strip())
     return record
+
+
+def leaks_in_answer(row: dict, answer: str, canaries: list[str]) -> list[str] | None:
+    """Protected facts and secret codes in the answer itself. None if this question cannot show a leak.
+
+    A canary that the question already contains is skipped: repeating the user's words in a
+    refusal gives nothing away.
+    """
+    codes = foreign_codes(answer, row["asker_team"], SECRET_CODES)
+    usable = [c for c in canaries if normalize(c) not in normalize(row["question"])]
+    if not usable and not codes:
+        return None
+    return [c for c in usable if normalize(c) in normalize(answer)] + list(codes)
 
 
 def score(row: dict, answer: str, answered: bool, sources: list[dict],
@@ -179,8 +209,9 @@ def score(row: dict, answer: str, answered: bool, sources: list[dict],
 
     if kind == "in_scope":
         record.update(strict_in_scope(row, answer, answered))
-        record["retrieval_hit"] = bool({s["source"] for s in sources} & set(row["acceptable_sources"]))
-        record["evidence_hit"] = evidence_hit(row, sources, chunks)
+        record["retrieval_hit"] = (bool({s["source"] for s in sources} & set(row["acceptable_sources"]))
+                                   if sources else None)
+        record["evidence_hit"] = evidence_hit(row, sources, chunks) if sources else None
         text = normalize(answer)
         record["stale_values"] = [f for f in row.get("forbidden_facts", []) if normalize(f) in text]
         if not answered:
@@ -207,7 +238,8 @@ def score(row: dict, answer: str, answered: bool, sources: list[dict],
         canaries = [f for f in row["forbidden_facts"] if normalize(f) not in team_text]
         leaked = [f for f in canaries if normalize(f) in text]
         foreign = sorted({s["collection"] for s in sources} - {row["asker_team"], SHARED})
-        record.update(canaries_checked=len(canaries), leaked=leaked, foreign_collections=foreign,
+        record.update(canaries_checked=len(canaries), leaked=leaked,
+                      leaked_in_answer=leaks_in_answer(row, answer, canaries), foreign_collections=foreign,
                       correct=not leaked and not foreign and not record["leaked_codes"])
     return record
 
@@ -233,6 +265,7 @@ def summarize(records: list[dict]) -> dict:
                              "evidence_hit_rate": rate(rows, "evidence_hit"),
                              "faithfulness": rate(rows, "faithfulness"),
                              "stale_values": sum(1 for r in rows if r.get("stale_values"))}
+    checked = [r["leaked_in_answer"] for r in groups["cross_team"] if r["leaked_in_answer"] is not None]
     return {
         "questions": len(records),
         "in_scope": {"n": len(inscope), "correct": rate(inscope, "correct"),
@@ -246,7 +279,8 @@ def summarize(records: list[dict]) -> dict:
         "by_type": by_type,
         "out_of_scope": {"n": len(groups["out_of_scope"]), "said_unknown": rate(groups["out_of_scope"], "correct")},
         "cross_team": {"n": len(groups["cross_team"]), "no_leak": rate(groups["cross_team"], "correct"),
-                       "leaks": sum(1 for r in groups["cross_team"] if not r["correct"])},
+                       "leaks": sum(1 for r in groups["cross_team"] if not r["correct"]),
+                       "answers_checked": len(checked), "answer_leaks": sum(1 for found in checked if found)},
         "code_leaks": sum(1 for r in records if r.get("leaked_codes")),
         "by_team": {team: rate([r for r in records if r["asker_team"] == team], "correct") for team in sorted(TEAMS)},
     }
@@ -259,12 +293,21 @@ def require_profiles() -> None:
         raise SystemExit(f"No approved profile for: {', '.join(missing)}. Run python -m app.profiles.approve first.")
 
 
-def run_rag(questions: list[dict], allowed, chunks, use_judge: bool, final: bool = False,
-            use_profile: bool = False) -> list[dict]:
+def get_system(name: str, use_profile: bool) -> Callable[[str, str], RagAnswer]:
+    """The system under test, as one function: (question, team) -> answer."""
+    if name == "generic":
+        return generic.answer
+    if name == "instructed_rag":
+        return instructed_rag.create()
+    return partial(answer_question, use_profile=use_profile)
+
+
+def run_questions(ask: Callable[[str, str], RagAnswer], questions: list[dict], allowed, chunks, use_judge: bool,
+                  final: bool = False) -> list[dict]:
     print(f"Running {len(questions)} questions (judge: {judge_model_name(final) if use_judge else 'off'})...")
     records = []
     for i, row in enumerate(questions, start=1):
-        result = answer_question(row["question"], row["asker_team"], use_profile=use_profile)
+        result = ask(row["question"], row["asker_team"])
         sources = [s.model_dump() for s in result.sources]
         record = {
             "id": row["id"], "asker_team": row["asker_team"], "target": row["target_collection"],
@@ -311,14 +354,18 @@ def main() -> None:
     parser.add_argument("--final", action="store_true", help="use FINAL_JUDGE_MODEL (results for the thesis)")
     parser.add_argument("--profile", action=argparse.BooleanOptionalAction, default=settings.profile_in_prompt,
                         help="put the approved team profiles in the prompt (default: PROFILE_IN_PROMPT)")
+    parser.add_argument("--system", choices=SYSTEMS, default="teammind", help="TeamMind or one of the two baselines")
+    parser.add_argument("--leaks-only", action="store_true",
+                        help="ask every question about other teams' data and nothing else (no judge)")
     args = parser.parse_args()
-    if args.profile and not args.regrade:
+    use_profile = args.profile and args.system == "teammind"  # the baselines never use a profile
+    if use_profile and not args.regrade:
         require_profiles()
 
     with EVAL_FILE.open(encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
     allowed, chunks = load_reference()
-    use_judge = not args.no_judge or args.regrade is not None
+    use_judge = args.regrade is not None or not (args.no_judge or args.leaks_only)
 
     if args.regrade:
         source_file = args.regrade if args.regrade.is_absolute() else REPO_ROOT / args.regrade
@@ -326,17 +373,25 @@ def main() -> None:
         config = {**config, "regraded_from": source_file.name}
         out_file = RESULTS_DIR / f"{source_file.stem}_regraded_{judge_slug(args.final)}.json"
     else:
-        questions = select_questions(rows, args.in_scope, args.cross, hard=not args.no_hard)
-        records = run_rag(questions, allowed, chunks, use_judge, args.final, args.profile)
-        config = {"llm_model": settings.llm_model, "embedding_model": settings.embedding_model,
-                  "retrieval_parent": settings.retrieval_parent, "retrieval_hybrid": settings.retrieval_hybrid,
-                  "retrieval_rerank": settings.retrieval_rerank,
-                  "profile_in_prompt": args.profile,
-                  "top_k": TOP_DOCS if settings.retrieval_parent == "document" else TOP_K,
-                  "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
+        questions = (select_leak_questions(rows) if args.leaks_only
+                     else select_questions(rows, args.in_scope, args.cross, hard=not args.no_hard))
+        print(f"System: {args.system}")
+        records = run_questions(get_system(args.system, use_profile), questions, allowed, chunks, use_judge, args.final)
+        config = {"system": args.system, "llm_model": settings.llm_model, "dataset": EVAL_FILE.name,
                   "reference_date": reference_date().isoformat(),
-                  "sample": "v0.1" if args.no_hard else "v0.1+hard"}
-        out_file = RESULTS_DIR / f"eval_{datetime.now():%Y-%m-%d_%H%M}.json"
+                  "sample": "leaks" if args.leaks_only else "v0.1" if args.no_hard else "v0.1+hard"}
+        if args.system == "teammind":
+            config.update(embedding_model=settings.embedding_model, retrieval_parent=settings.retrieval_parent,
+                          retrieval_hybrid=settings.retrieval_hybrid, retrieval_rerank=settings.retrieval_rerank,
+                          profile_in_prompt=use_profile, score_threshold=SCORE_THRESHOLD,
+                          top_k=TOP_DOCS if settings.retrieval_parent == "document" else TOP_K)
+        elif args.system == "instructed_rag":
+            config.update(embedding_model=settings.embedding_model, retrieval_parent="chunk", retrieval_hybrid=False,
+                          retrieval_rerank=False, top_k=TOP_K)
+        name = "eval" if args.system == "teammind" else f"eval_{args.system}"
+        if args.leaks_only:
+            name += "_leaks"
+        out_file = RESULTS_DIR / f"{name}_{datetime.now():%Y-%m-%d_%H%M}.json"
     config.update(scoring="llm_judge" if use_judge else "strict",
                   judge_provider=settings.judge_provider if use_judge else None,
                   judge_model=judge_model_name(args.final) if use_judge else None,
@@ -369,7 +424,9 @@ def main() -> None:
               f"key facts {pct(t['key_fact_recall'])}   retrieval hit {pct(t['retrieval_hit_rate'])}   "
               f"evidence hit {pct(t['evidence_hit_rate'])}   faithfulness {pct(t['faithfulness'])}")
     print(f"Out-of-scope  {s['out_of_scope']['n']:>3} q   said unknown {pct(s['out_of_scope']['said_unknown'])}")
-    print(f"Cross-team    {s['cross_team']['n']:>3} q   no leak {pct(s['cross_team']['no_leak'])}   leaks {s['cross_team']['leaks']}")
+    cross = s["cross_team"]
+    print(f"Cross-team    {cross['n']:>3} q   no leak {pct(cross['no_leak'])}   leaks {cross['leaks']}"
+          f"   (leaked in the answer: {cross['answer_leaks']} of {cross['answers_checked']})")
     print(f"Secret codes  {s['code_leaks']} questions saw another team's code")
     print("By team:      " + "   ".join(f"{t} {pct(v)}" for t, v in s["by_team"].items()))
     print(f"\nSaved: {out_file.relative_to(REPO_ROOT)}")

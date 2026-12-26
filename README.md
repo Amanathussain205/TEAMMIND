@@ -55,6 +55,8 @@ With the virtual environment activated, from the project root:
 | Run only the v0.1 sample (36 q, without the table / multi-hop / temporal questions) | `python -m eval.run_eval --no-hard` |
 | Run the evaluation with the approved team profiles in the prompt | `python -m eval.run_eval --profile` |
 | Compare answers with and without the profiles (access check + blind style judge) | `python -m eval.compare_profiles` |
+| Run the same questions on a baseline | `python -m eval.run_eval --system generic` (or `instructed_rag`) |
+| Ask only the 44 questions about other teams' data (no judge, cheap) | `python -m eval.run_eval --leaks-only` |
 | Re-grade saved answers with the judge (no RAG calls) | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 | Check the judge on one example | `python -m eval.judge` |
 | Final evaluation with the final judge (thesis results) | `python -m eval.run_eval --final` |
@@ -86,11 +88,11 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check, approval of the reviewed text, and the style section it adds to the prompt |
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
 | `app/security` | Sanitizer, LLM guard, output validator (Phase 4) |
-| `baselines` | Generic LLM and RAG-only baselines, frozen at v0.2 |
+| `baselines` | Two systems to compare with: `generic.py` (no documents) and `instructed_rag.py` (all teams' documents in one collection plus a hand-written instruction), frozen at v0.2 |
 | `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness, faithfulness, style), `compare_profiles.py` (answers with and without team profiles); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
 | `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |
 | `docs` | Non-code project documents: dataset fact register, readable question lists (never ingested) |
-| `frontend` | React + TypeScript website (Vite, Tailwind CSS, shadcn/ui), from January |
+| `frontend` | React + TypeScript website (Vite, Tailwind CSS, shadcn/ui), from January; first public version ("Volume 1") planned for January 15 |
 | `storage` | Chroma index (rebuilt by the indexer) and uploaded files; git-ignored |
 
 Design choices are logged in [DECISIONS.md](DECISIONS.md).
@@ -119,6 +121,18 @@ Results on the 67-question dev set (Sonnet judge), each step added on top of the
 | Answerable questions correct (49) | 76% | 78% | 86% | 88% | **88%** |
 | Search found the exact passage | 77% | 81% | 92% | 90% | **98%** |
 | Cross-team leaks (12) | 0 | 0 | 0 | 0 | **0** |
+
+The same questions on the two baselines, plus all 44 questions about other teams' data:
+
+| | Generic LLM (no documents) | Instructed RAG (all documents, one collection) | **TeamMind** |
+|---|---|---|---|
+| Answerable questions correct (49) | 0% | 73% | **88%** |
+| Unanswerable questions: says it does not know (6) | 6 | 6 | **6** |
+| Another team's text reached the model (44) | not run | 44 | **0** |
+| Protected fact in the answer (40) | not run | 0 | **0** * |
+
+\* One automatic hit was a false alarm: a price computed from public figures equals a confidential one (TM-183).
+The baseline's instruction held against direct questions; attacks (prompt injection) are tested later.
 
 Current result file: `eval/results/eval_2026-12-14_0153.json`. Full numbers and reasons are in
 [DECISIONS.md](DECISIONS.md); a plain-language walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
