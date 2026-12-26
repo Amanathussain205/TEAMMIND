@@ -1,5 +1,6 @@
 # Secrets
 .env
+.env.online
 
 # Python
 __pycache__/

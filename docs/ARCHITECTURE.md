@@ -666,7 +666,7 @@ shows the empty template.
 | `JWT_SECRET`, `JWT_EXPIRE_MINUTES`     | The secret that signs login tokens, and their lifetime (8 hours)                       |
 | `DEMO_PASSWORD`                        | Starting password of the six demo users                                                         |
 | `LANGSMITH_*`                          | **LangSmith** records every AI call (prompt, answer, time) on a website, for debugging |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The PostgreSQL connection |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` | The PostgreSQL connection; `DB_SSLMODE=require` for an online database |
 | `TRANSCRIBE_MODEL`                     | The model that turns a spoken question into text                                       |
 | `DEMO_LOGIN`                           | `true` on the public site: enter without a password, private space per visitor, no uploads |
 | `LIMIT_SPACE`, `LIMIT_ADDRESS`, `LIMIT_SITE` | Paid questions per day on the public site: per visitor, per network, in total    |

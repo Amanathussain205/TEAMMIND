@@ -174,7 +174,10 @@ def get_engine() -> Engine:
         port=settings.db_port,
         database=settings.db_name,
     )
-    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
+    return create_engine(url, pool_pre_ping=True, connect_args={
+        "connect_timeout": 10,  # a free online database sleeps too and needs a moment to wake up
+        "sslmode": settings.db_sslmode,
+    })
 
 
 def get_session() -> Session:

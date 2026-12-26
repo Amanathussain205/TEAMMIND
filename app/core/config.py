@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     db_name: str = "teammind"
     db_user: str = "teammind"
     db_password: str = ""
+    # "require" for a database on the internet, so the connection is always encrypted.
+    db_sslmode: str = "prefer"
 
     # What a search result is (app/retrieval/retriever.py): "document" returns the whole
     # document behind each matching chunk (parent-document retrieval), "chunk" the chunk itself.
@@ -72,7 +74,7 @@ class Settings(BaseSettings):
     # They count for demo visitors only; normal accounts are not limited.
     limit_space: int = 25
     limit_address: int = 60
-    limit_site: int = 500
+    limit_site: int = 100
 
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"

@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ app/
 COPY data/ data/
 COPY --from=website /site/dist frontend/dist
-COPY deploy/start.sh /start.sh
-# /app/storage holds the search index: mount a permanent disk there.
-CMD ["sh", "/start.sh"]
+# The search index comes ready-made, so waking up needs no disk, no AI call and no waiting.
+COPY deploy/index/ storage/chroma/
+# The proxy passes on the visitor's address, which the daily limit needs. The host may set PORT.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-80} --proxy-headers --forwarded-allow-ips '*'"]

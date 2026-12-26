@@ -44,7 +44,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
 | Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2`. Next: Volume 1 |
-| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment at New Year with usage limits, uploads off and only the fictional data. Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). Speed and polish 26-30 Dec, deployment about 30-31 Dec (user's decision). Open: hosting choice, first deployment, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
+| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment at New Year with usage limits, uploads off and only the fictional data. Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). Speed and polish 26-30 Dec, deployment about 30-31 Dec (user's decision). Features frozen 27 Dec (user's decision): deploy, then the January agent. Hosting: Vercel + Neon, both free, prepared 27 Dec. Open: first deployment, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals, added to the Volume 1 site | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -70,6 +70,8 @@ the repo root as modules.
 pip install -r requirements-dev.txt
 python -m app.core.seed                     # create PostgreSQL tables + demo users (safe to repeat)
 python -m app.ingestion.indexer --reset    # rebuild Chroma index after corpus/loader/splitter changes
+python -m app.ingestion.indexer --pack     # the same for the public site (deploy/index, committed)
+python -m app.core.prepare_online           # fill the online database once (.env.online; a few cents)
 pytest                                      # all tests
 pytest tests/test_splitter.py::<name>       # one test
 uvicorn app.main:app --reload               # API, docs at http://127.0.0.1:8000/docs
@@ -85,7 +87,7 @@ python -m eval.compare_profiles             # access check + blind style compari
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
 
-Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles`, `test_approve`, `test_profile_prompt`, `test_baselines`, `test_rerank`, `test_chats` and `test_team_features` are
+Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles`, `test_approve`, `test_profile_prompt`, `test_baselines`, `test_rerank`, `test_chats`, `test_team_features` and `test_deploy` are
 offline and free. `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in
 `test_parent_retrieval` need the built index in `storage/chroma` and an OpenAI key (embeddings).
 `tests/conftest.py` turns reranking off for every test (autouse fixture); a test that wants it
@@ -175,7 +177,7 @@ in-memory collection, plain top-5 vector search, a hand-written team instruction
   features beyond the proposal unless they clearly pay off. Ask before adding a dependency.
 - **API budget is tight** (student budget). Prefer `--no-judge` / `--regrade` runs, don't run full
   judged evals casually, and say roughly what a paid run will cost before running it.
-- Changing the embedding model, loader or splitter requires `indexer --reset`.
+- Changing the embedding model, loader or splitter requires `indexer --reset` and `indexer --pack`.
 - Pin exact versions in `requirements.txt`.
 - Never print, copy or commit `.env`; use `.env.example` to document new settings.
 

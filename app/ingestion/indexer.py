@@ -1,6 +1,7 @@
 """Embed the corpus chunks and store them in one Chroma collection per team."""
 
 import ctypes
+import shutil
 import sys
 from collections import defaultdict
 from functools import lru_cache
@@ -23,6 +24,8 @@ COLLECTIONS = {
     "sales": "team_sales",
     "social": "team_social",
 }
+# The index that goes online with the app (docs/DEPLOY.md).
+PACKED_INDEX = REPO_ROOT / "deploy" / "index"
 
 
 def chroma_path() -> str:
@@ -144,14 +147,27 @@ def index_corpus(reset: bool = False) -> dict[str, int]:
     return counts
 
 
+def pack_index() -> dict[str, int]:
+    """Build a fresh index of the corpus alone in deploy/index, which goes online with the app.
+
+    Built from nothing, so uploads in the local index can't get into it. Run it after every change to
+    the corpus, loader or splitter, together with `--reset` (tests/test_deploy.py checks that it fits).
+    """
+    if PACKED_INDEX.exists():
+        shutil.rmtree(PACKED_INDEX)
+    settings.chroma_dir = str(PACKED_INDEX)
+    return index_corpus()
+
+
 if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Index the TeamMind corpus into Chroma.")
     parser.add_argument("--reset", action="store_true", help="empty each collection before indexing")
+    parser.add_argument("--pack", action="store_true", help="build the clean index for the public site in deploy/index")
     args = parser.parse_args()
 
-    counts = index_corpus(reset=args.reset)
+    counts = pack_index() if args.pack else index_corpus(reset=args.reset)
     print(f"Indexed into {chroma_path()}")
     for name, count in counts.items():
         print(f"  {name:<12} {count} chunks")
