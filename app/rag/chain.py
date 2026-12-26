@@ -30,7 +30,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel
 
-from app.core.config import settings
+from app.core.config import reference_date, settings
 from app.profiles.prompt import style_section
 from app.rag.followup import Turn, language_of, standalone_question
 from app.rag.passages import best_passage, claims_for
@@ -101,6 +101,7 @@ class RagAnswer(BaseModel):
     sources: list[Source]
     profile_used: bool = False  # the team's approved profile was in the prompt
     trace: Trace | None = None
+    next_questions: list[str] = []  # suggestions, added after the answer (app/rag/followup.py)
 
 
 @lru_cache
@@ -108,9 +109,11 @@ def get_llm() -> BaseChatModel:
     return init_chat_model(settings.llm_model, model_provider="openai", api_key=settings.openai_api_key)
 
 
-def reference_date() -> date:
-    """The assistant's "today": REFERENCE_DATE from config, or the real date when it is empty."""
-    return date.fromisoformat(settings.reference_date) if settings.reference_date else date.today()
+@lru_cache
+def answer_llm() -> BaseChatModel:
+    """The answering model with LLM_EFFORT. The frozen baselines and the insights use get_llm."""
+    effort = {"reasoning_effort": settings.llm_effort} if settings.llm_effort else {}
+    return init_chat_model(settings.llm_model, model_provider="openai", api_key=settings.openai_api_key, **effort)
 
 
 def format_date(day: date) -> str:
@@ -181,7 +184,7 @@ def generate(question: str, team_id: str, docs: list[Document], style: str = "")
 
     style is the team's style section; when it is empty, the prompt is the one without profiles.
     """
-    chain = PROMPT | get_llm() | StrOutputParser()
+    chain = PROMPT | answer_llm() | StrOutputParser()
     return chain.invoke(_prompt_input(question, team_id, docs, style)).strip()
 
 
@@ -258,7 +261,7 @@ def stream_answer(
     """
     history = history or []
     yield {"type": "step", "step": "understand"}
-    query = standalone_question(question, history, get_llm())
+    query = standalone_question(question, history, answer_llm())
 
     yield {"type": "step", "step": "search"}
     k = TOP_DOCS if settings.retrieval_parent == "document" else TOP_K
@@ -286,7 +289,7 @@ def stream_answer(
     # The search question is English, so an Urdu speaker's language is repeated right next to it.
     language = language_of(question)
     asked = query if language == "English" else f"{query}\n\nWrite the answer in {LANGUAGES[language]}."
-    for piece in (PROMPT | get_llm() | StrOutputParser()).stream(_prompt_input(asked, team_id, docs, style)):
+    for piece in (PROMPT | answer_llm() | StrOutputParser()).stream(_prompt_input(asked, team_id, docs, style)):
         answer += piece
         # Hold the text back while it may still turn out to be the "no information" sentence.
         if NO_ANSWER.lower().startswith(answer.strip().lower()[: len(NO_ANSWER)]):

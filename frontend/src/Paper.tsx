@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react'
+import { useRoom } from './context'
+import type { ReadRequest } from './Reader'
 import { niceDate } from './teams'
-import type { DocumentText, Proof, Source } from './types'
+import type { Proof, Source } from './types'
 
-interface Sheet { title: string; by?: string; old?: boolean; section?: string; passage: string; quote: string }
+interface Sheet { title: string; by?: string; old?: boolean; section?: string; passage: string; quote: string; open: ReadRequest }
 
 export const fromProof = (p: Proof): Sheet =>
-  ({ title: p.document_title, by: `${p.writer}, ${niceDate(p.date)}`, old: p.superseded, section: p.section, passage: '', quote: p.quote })
+  ({ title: p.document_title, by: `${p.writer}, ${niceDate(p.date)}`, old: p.superseded, section: p.section, passage: '', quote: p.quote,
+    open: { title: p.document_title, quote: p.quote } })
 
 export const fromSource = (s: Source): Sheet =>
-  ({ title: s.document_title, section: s.passage_section, passage: s.passage, quote: s.quote })
+  ({ title: s.document_title, section: s.passage_section, passage: s.passage, quote: s.quote,
+    open: { source: s.source, quote: s.quote } })
 
 /** The sentence, marked inside the paragraph it comes from. Everything is text copied from the document. */
 function Marked({ passage, quote }: { passage: string; quote: string }) {
@@ -20,6 +24,7 @@ function Marked({ passage, quote }: { passage: string; quote: string }) {
 
 /** One document sheet with the passage behind an answer. */
 export function Paper({ sheet, onClose, children }: { sheet: Sheet; onClose?: () => void; children?: ReactNode }) {
+  const { read } = useRoom()
   return (
     <article className="paper" key={sheet.title + sheet.quote}>
       {onClose && <button className="x" onClick={onClose} aria-label="Close document">×</button>}
@@ -30,22 +35,8 @@ export function Paper({ sheet, onClose, children }: { sheet: Sheet; onClose?: ()
       {sheet.section && <h4>{sheet.section}</h4>}
       <Marked passage={sheet.passage} quote={sheet.quote} />
       <div className="ln" style={{ width: '97%', marginTop: 18 }} /><div className="ln" style={{ width: '52%' }} />
+      <button className="whole" onClick={() => read(sheet.open)}>Open the whole document</button>
       {children}
-    </article>
-  )
-}
-
-/** A whole document to read. */
-export function FullPaper({ text, onClose }: { text: DocumentText; onClose: () => void }) {
-  return (
-    <article className="paper full">
-      <button className="x" onClick={onClose} aria-label="Close document">×</button>
-      {text.superseded && <span className="old">Old version</span>}
-      <h3>{text.title}</h3>
-      <p className="by">{text.writer}, {niceDate(text.date)}</p>
-      {text.sections.map((section, i) => (
-        <section key={i}><h4>{section.heading}</h4>{section.text.split('\n').map((line, n) => <p key={n}>{line}</p>)}</section>
-      ))}
     </article>
   )
 }

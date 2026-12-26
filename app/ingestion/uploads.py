@@ -7,15 +7,16 @@ are searched in exactly the same way.
 import re
 import zipfile
 from collections.abc import Iterator
-from datetime import date
 from io import BytesIO
 from pathlib import Path
 
+import docx
 from langchain_core.documents import Document
 from pydantic import BaseModel
 from pypdf import PdfReader
 
 from app.core.auth import User
+from app.core.config import reference_date
 from app.ingestion.indexer import COLLECTIONS, replace_document
 from app.ingestion.loaders import BOOL_FIELDS, REPO_ROOT, make_section, load_docx
 from app.ingestion.splitter import split_documents
@@ -100,6 +101,18 @@ def _load(name: str, content: bytes, row: dict) -> list[Document]:
         raise InvalidDocument("The document could not be read, or it contains no text") from error
 
 
+def index_note(number: int, question: str, text: str, user: User) -> UploadResult:
+    """Save what someone wrote about an open question as a small document of their team."""
+    document = docx.Document()
+    document.add_paragraph(question, style="Heading 2")
+    for line in filter(None, map(str.strip, text.splitlines())):
+        document.add_paragraph(line)
+    buffer = BytesIO()
+    document.save(buffer)
+    topic = " ".join(re.findall(r"[\w'-]+", question))[:70].strip()
+    return index_upload(f"Team note {number} - {topic}.docx", buffer.getvalue(), user)
+
+
 def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
     """Load, split, embed and store one file for the user's team. The user must come from the JWT."""
     name = safe_filename(filename)
@@ -110,7 +123,7 @@ def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
         "chroma_collection": COLLECTIONS[user.team_id],
         "access": user.team_id,
         "document_title": title,
-        "document_date": date.today().isoformat(),
+        "document_date": reference_date().isoformat(),  # the company's "today", so a new file is the newest
         "writer": user.name,
         "classification": "UPLOADED",
         "doc_status": "current",

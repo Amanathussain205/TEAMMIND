@@ -23,6 +23,7 @@ export interface Answer {
   fallback_reason: string | null
   sources: Source[]
   trace: Trace | null
+  next_questions?: string[]
 }
 
 /** One question on the screen. `result` is missing while the answer is still being written. */
@@ -31,6 +32,8 @@ export interface Message {
   question: string
   id?: number
   step?: 'understand' | 'search' | 'read'
+  /** Titles of the documents being read right now. */
+  reading?: string[]
   text: string
   result?: Answer
   rating?: 'up' | 'down' | null

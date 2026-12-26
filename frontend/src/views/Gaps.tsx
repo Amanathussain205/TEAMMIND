@@ -19,7 +19,8 @@ export function Gaps() {
 }
 
 function GapCard({ gap, teammates, onChange }: { gap: Gap; teammates: string[]; onChange: (gap: Gap) => void }) {
-  const { user, refreshCounts } = useRoom()
+  const { user, demo, ask, toast, refreshCounts } = useRoom()
+  const [writing, setWriting] = useState(false)
   const { busy, run } = useAction()
   const [person, setPerson] = useState('')
   const chosen = person || teammates.find(name => name !== user.name) || user.name
@@ -27,21 +28,35 @@ function GapCard({ gap, teammates, onChange }: { gap: Gap; teammates: string[]; 
     onChange(await post<Gap>(`/gaps/${gap.id}`, { status, assignee: status === 'assigned' ? chosen : null }))
     refreshCounts()
   })
+  const answer = (text: string) => run(async () => {
+    onChange(await post<Gap>(`/gaps/${gap.id}/answer`, { text }))
+    setWriting(false); refreshCounts()
+    toast('Saved as a document of your team. You can ask it now')
+  })
   return (
     <section className="pane item">
       <h2 dir="auto">{gap.question}</h2>
       <p className="mut">Asked {gap.times === 1 ? 'once' : `${gap.times} times`}</p>
-      {gap.status === 'open' ? (
+      {writing ? (
+        <form className="after" onSubmit={event => { event.preventDefault(); answer(String(new FormData(event.currentTarget).get('text')).trim()) }}>
+          <label htmlFor={`gap-${gap.id}`}>What should TeamMind know? It becomes a document of your team, with your name.</label>
+          <textarea id={`gap-${gap.id}`} name="text" dir="auto" required minLength={10} maxLength={4000} autoFocus />
+          <div className="row"><button className="btn go" disabled={busy}>{busy ? 'Saving' : 'Save the answer'}</button><button type="button" className="btn" onClick={() => setWriting(false)}>Cancel</button></div>
+        </form>
+      ) : gap.status === 'open' ? (
         <div className="row">
           <select name="person" aria-label="Who should write it down" value={chosen} onChange={event => setPerson(event.target.value)}>
             {teammates.map(name => <option key={name}>{name}</option>)}
           </select>
-          <button className="btn go" disabled={busy || !teammates.length} onClick={() => send('assigned')}>Give it to them</button>
+          {!demo && <button className="btn go" disabled={busy} onClick={() => setWriting(true)}>Write the answer</button>}
+          <button className="btn" disabled={busy || !teammates.length} onClick={() => send('assigned')}>Give it to them</button>
           <button className="btn" disabled={busy} onClick={() => send('dismissed')}>Not needed</button>
         </div>
       ) : (
         <div className="row">
           <p className="done">{gap.status === 'assigned' ? `${gap.assignee} will write it down` : gap.status === 'answered' ? 'Your documents answer this now' : 'Marked as not needed'}</p>
+          {gap.status === 'answered' && <button className="btn" onClick={() => ask(gap.question)}>Ask it now</button>}
+          {gap.status === 'assigned' && !demo && <button className="btn" disabled={busy} onClick={() => setWriting(true)}>Write the answer</button>}
           {gap.status !== 'answered' && <button className="link" disabled={busy} onClick={() => send('open')}>Open again</button>}
         </div>
       )}

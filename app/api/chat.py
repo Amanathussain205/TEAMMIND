@@ -21,10 +21,12 @@ from app.api.auth import CurrentUser
 from app.core.auth import User
 from app.core.database import ConversationRow, GapRow, MessageRow, PreferenceRow, get_session
 from app.core.limits import spend
+from app.rag import chain
 from app.rag.chain import RagAnswer, answer_question, stream_answer
 from app.rag.export import answer_to_docx
-from app.rag.followup import HISTORY_TURNS, Turn
+from app.rag.followup import HISTORY_TURNS, Turn, next_questions
 from app.rag.voice import AUDIO_TYPES, MAX_AUDIO_BYTES, transcribe
+from app.retrieval.retriever import team_documents
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"])
@@ -205,6 +207,30 @@ def give_feedback(message_id: int, feedback: Feedback, user: CurrentUser) -> Non
         message = own_message(session, message_id, user)
         message.rating, message.note = feedback.rating, feedback.note or None
         session.commit()
+
+
+@router.post("/messages/{message_id}/next")
+def suggest_next(message_id: int, user: CurrentUser) -> list[str]:
+    """Questions to ask next, from the documents this answer used. Made once per answer and then saved,
+    so it needs no limit of its own: every answer was already counted."""
+    with get_session() as session:
+        result = own_message(session, message_id, user).result
+    if not result["answered"] or result.get("next_questions"):
+        return result.get("next_questions", [])
+    used = {s["source"] for s in result["sources"] if s["cited"]}
+    documents = [f"{d.title}\n{d.text}" for d in team_documents(user.team_id) if d.source in used]
+    if not documents:
+        return []
+    try:
+        found = next_questions(result["question"], result["answer"], documents, chain.answer_llm())
+    except Exception:  # a suggestion is an extra; the answer is already on the screen
+        log.exception("Suggesting questions failed")
+        return []
+    with get_session() as session:
+        message = own_message(session, message_id, user)
+        message.result = {**message.result, "next_questions": found}
+        session.commit()
+    return found
 
 
 @router.get("/messages/{message_id}/docx")

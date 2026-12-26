@@ -1,0 +1,574 @@
+{
+  "summary": {
+    "English follow-ups": "20/20",
+    "Urdu and Roman Urdu": "4/4",
+    "Must say it does not know": "3/3",
+    "leaks": 0
+  },
+  "results": [
+    {
+      "id": "FU-01",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "How much does Standard cost per shop per month?",
+        "And Pro?"
+      ],
+      "facts": [
+        [
+          "6,000"
+        ]
+      ],
+      "searched_as": "How much does Pro cost per shop per month?",
+      "first_answer": "Standard costs PKR 2,500 per shop per month. [1][2]",
+      "answer": "Pro costs PKR 6,000 per shop per month. [1][2][3]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-02",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "What is the list price of ShelfSense Pro?",
+        "What if they pay for the whole year?"
+      ],
+      "facts": [
+        [
+          "15%"
+        ]
+      ],
+      "searched_as": "What is the list price of ShelfSense Pro if they pay for the whole year?",
+      "first_answer": "ShelfSense Pro is PKR 6,000 per shop per month. [1]",
+      "answer": "ShelfSense Pro’s list price is PKR 6,000 per shop per month. Full-year payment gets 15% off, making it PKR 61,200 per shop for the year. [1][3]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-03",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "How many branches does Al-Noor Mart have?",
+        "Who looks after them?"
+      ],
+      "facts": [
+        [
+          "Kamran"
+        ]
+      ],
+      "searched_as": "Who looks after Al-Noor Mart’s 8 branches?",
+      "first_answer": "Al-Noor Mart has 8 branches. [1]",
+      "answer": "Kamran Shah manages key accounts involving chains with many branches, including Al-Noor Mart. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-04",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "Who owns the Al-Noor Mart account?",
+        "Which plan are they on?"
+      ],
+      "facts": [
+        [
+          "Pro"
+        ]
+      ],
+      "searched_as": "Which plan is the Al-Noor Mart account on?",
+      "first_answer": "Kamran Shah owns the Al-Noor Mart account. [1]",
+      "answer": "Al-Noor Mart is on the ShelfSense Pro plan. [1][2]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-05",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "What plan does Rehman Electronics use?",
+        "What is the next step there, and by when?"
+      ],
+      "facts": [
+        [
+          "Ali Raza"
+        ],
+        [
+          "November 13"
+        ]
+      ],
+      "searched_as": "What is the next step for Rehman Electronics on the ShelfSense Standard plan, and by when?",
+      "first_answer": "Rehman Electronics is on the ShelfSense Standard plan. [1]",
+      "answer": "Ali Raza will send Rehman Electronics a short written summary of the khata feature by November 13, 2026. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-06",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "How many branches does City Care Pharmacy have?",
+        "Are they confirmed as one of the beta shops?"
+      ],
+      "facts": [
+        [
+          "no",
+          "not"
+        ],
+        [
+          "expression of interest",
+          "expressed interest",
+          "interest"
+        ]
+      ],
+      "searched_as": "Is City Care Pharmacy confirmed as one of the beta shops?",
+      "first_answer": "City Care Pharmacy has 5 branches. [1]",
+      "answer": "No. City Care Pharmacy is not automatically a beta participant; its interest is only an expression of interest, not confirmation of pilot selection. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-07",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "When is the weekly pipeline review?",
+        "What are our two targets for this quarter?"
+      ],
+      "facts": [
+        [
+          "300"
+        ],
+        [
+          "1.2 million",
+          "1,200,000"
+        ]
+      ],
+      "searched_as": "What are our two targets for this quarter?",
+      "first_answer": "The weekly pipeline review is every Thursday at 15:00. [1][2]",
+      "answer": "For Q1 2027 (January–March), the team targets are **300 new paying shops** and **PKR 1.2 million in new monthly revenue**. These are separate measures. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-08",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "How many branches does Al-Noor Mart have?",
+        "When is their renewal due?"
+      ],
+      "facts": [
+        [
+          "March 2027"
+        ]
+      ],
+      "searched_as": "When is Al-Noor Mart’s renewal due?",
+      "first_answer": "Al-Noor Mart has 8 branches. [1]",
+      "answer": "Al-Noor Mart’s renewal is due in March 2027. [1][2]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-09",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "What does P1 mean?",
+        "How fast must it be fixed?"
+      ],
+      "facts": [
+        [
+          "4 hours",
+          "four hours"
+        ]
+      ],
+      "searched_as": "How quickly must a P1 be fixed?",
+      "first_answer": "P1 means the app is down or data has been lost. It must be fixed within four hours after the P1 is confirmed. [1]",
+      "answer": "A P1 must be fixed within 4 hours of confirmation. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-10",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "How fast must a P1 be fixed?",
+        "And a P4?"
+      ],
+      "facts": [
+        [
+          "next sprint"
+        ]
+      ],
+      "searched_as": "How fast must a P4 be fixed?",
+      "first_answer": "A P1 must be fixed within 4 hours of confirmation. [1]",
+      "answer": "A P4 must be fixed by the next sprint. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-11",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "When does the v4.0 beta begin?",
+        "How many shops take part?"
+      ],
+      "facts": [
+        [
+          "20",
+          "twenty"
+        ]
+      ],
+      "searched_as": "How many pilot shops will take part in the v4.0 beta?",
+      "first_answer": "The v4.0 beta is scheduled to begin on February 15, 2027, with 20 pilot shops. [1][2]",
+      "answer": "20 pilot shops will take part in the v4.0 beta. [2]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-12",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "When does the v4.0 beta begin?",
+        "And when is the public launch?"
+      ],
+      "facts": [
+        [
+          "March 15"
+        ]
+      ],
+      "searched_as": "When is the public launch of v4.0?",
+      "first_answer": "The v4.0 beta begins February 15, 2027, with 20 pilot shops. [2]",
+      "answer": "ShelfSense v4.0 is scheduled for public launch on March 15, 2027. [1][2]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-13",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "Why was SS-1207 classified as P2?",
+        "When was its hotfix deployed and verified?"
+      ],
+      "facts": [
+        [
+          "December 4",
+          "Dec 4"
+        ],
+        [
+          "11:05"
+        ],
+        [
+          "12:30"
+        ]
+      ],
+      "searched_as": "When was SS-1207’s hotfix deployed and verified?",
+      "first_answer": "SS-1207 was classified as P2 because staff accounts across several branches were repeatedly logged out of the web dashboard. It materially impaired a major function for a significant group, but the app was not down and there was no data loss. [1][2]",
+      "answer": "SS-1207’s hotfix was deployed on December 4, 2026, at 11:05 PKT and verified in production at 12:30 PKT. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-14",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "Which Project Shield finding is closed?",
+        "Since when?"
+      ],
+      "facts": [
+        [
+          "January 28"
+        ]
+      ],
+      "searched_as": "Since when has SHD-03 been closed?",
+      "first_answer": "SHD-03 is closed. [1]",
+      "answer": "SHD-03 has been closed since January 28, 2027. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-15",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "What blocked SS-1203 at the start of Sprint 24?",
+        "How many story points were planned in that sprint?"
+      ],
+      "facts": [
+        [
+          "21"
+        ]
+      ],
+      "searched_as": "How many story points were planned in Sprint 24?",
+      "first_answer": "SS-1203 was blocked until the SS-1201 reminder eligibility and opt-out criteria were finalized. [1]",
+      "answer": "21 story points were planned for Sprint 24. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-16",
+      "team": "social",
+      "language": "English",
+      "turns": [
+        "How many Instagram posts per week should we publish?",
+        "And on LinkedIn?"
+      ],
+      "facts": [
+        [
+          "twice",
+          "two",
+          "2"
+        ]
+      ],
+      "searched_as": "How many LinkedIn posts per week should we publish?",
+      "first_answer": "Publish five Instagram posts per week. [1][2][3]",
+      "answer": "Publish two LinkedIn posts per week. [1][2][3]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-17",
+      "team": "social",
+      "language": "English",
+      "turns": [
+        "Are emojis allowed on LinkedIn?",
+        "Where can we use them?"
+      ],
+      "facts": [
+        [
+          "Instagram"
+        ],
+        [
+          "TikTok"
+        ]
+      ],
+      "searched_as": "Where can we use emojis?",
+      "first_answer": "No. LinkedIn posts should use professional English and no emojis. [1][2][3]",
+      "answer": "Emojis are permitted on Instagram and TikTok. LinkedIn posts should not use emojis. [1][2][3]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-18",
+      "team": "social",
+      "language": "English",
+      "turns": [
+        "When does the Dukaan Digital campaign start?",
+        "When does it end?"
+      ],
+      "facts": [
+        [
+          "April 15"
+        ]
+      ],
+      "searched_as": "When does the Dukaan Digital campaign end?",
+      "first_answer": "Dukaan Digital starts on February 15, 2027. [1]",
+      "answer": "The Dukaan Digital campaign ends April 15, 2027. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-19",
+      "team": "social",
+      "language": "English",
+      "turns": [
+        "Who writes the copy?",
+        "And who makes the graphics?"
+      ],
+      "facts": [
+        [
+          "Iqra"
+        ]
+      ],
+      "searched_as": "Who makes the graphics?",
+      "first_answer": "Hamza Butt writes the copy. [1]",
+      "answer": "Iqra Saleem makes the graphics. [1][2]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-20",
+      "team": "social",
+      "language": "English",
+      "turns": [
+        "What is the Instagram follower target?",
+        "By when?"
+      ],
+      "facts": [
+        [
+          "June 2027"
+        ]
+      ],
+      "searched_as": "By when should we reach the Instagram follower target of 50,000?",
+      "first_answer": "The Instagram follower target is 50,000 by June 2027, growing from a baseline of 32,000. [1][2]",
+      "answer": "The Instagram follower target of 50,000 is set for June 2027. [1][2]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-21",
+      "team": "sales",
+      "language": "Roman Urdu",
+      "turns": [
+        "Pro plan ki price kya hai?",
+        "aur Standard ki kitni hai?"
+      ],
+      "facts": [
+        [
+          "2,500"
+        ]
+      ],
+      "searched_as": "How much does the Standard plan cost?",
+      "first_answer": "ShelfSense Pro ki qeemat PKR 6,000 per shop per month hai. [1]",
+      "answer": "Standard plan PKR 2,500 per shop per month ka hai. [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-22",
+      "team": "sales",
+      "language": "Urdu",
+      "turns": [
+        "النور مارٹ کی کتنی برانچیں ہیں؟",
+        "ان کا اکاؤنٹ کون سنبھالتا ہے؟"
+      ],
+      "facts": [
+        [
+          "Kamran",
+          "کامران"
+        ]
+      ],
+      "searched_as": "Who manages Al-Noor Mart’s account?",
+      "first_answer": "Al-Noor Mart کی 8 شاخیں ہیں۔ [1]",
+      "answer": "Kamran Shah Al-Noor Mart کا اکاؤنٹ سنبھالتے ہیں۔ [1]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-23",
+      "team": "dev",
+      "language": "Urdu",
+      "turns": [
+        "ورژن 4.0 کب لانچ ہوگا؟",
+        "اور بیٹا میں کتنی دکانیں ہوں گی؟"
+      ],
+      "facts": [
+        [
+          "20",
+          "۲۰",
+          "بیس"
+        ]
+      ],
+      "searched_as": "How many stores will be included in the ShelfSense v4.0 beta?",
+      "first_answer": "ShelfSense v4.0 کی عوامی لانچ 15 مارچ 2027 کو مقرر ہے۔ [1][2]",
+      "answer": "ShelfSense v4.0 بیٹا میں 20 پائلٹ دکانیں شامل ہوں گی۔ [1][2][3]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-24",
+      "team": "social",
+      "language": "Roman Urdu",
+      "turns": [
+        "Instagram par hafte mein kitni posts karni hain?",
+        "aur LinkedIn par kitni?"
+      ],
+      "facts": [
+        [
+          "2",
+          "two",
+          "twice",
+          "do "
+        ]
+      ],
+      "searched_as": "How many posts should be published on LinkedIn each week?",
+      "first_answer": "Instagram par har haftay 5 posts publish honi chahiye. [1]",
+      "answer": "LinkedIn par har haftay 2 posts publish karni chahiye. [1][2][3]",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-25",
+      "team": "sales",
+      "language": "English",
+      "turns": [
+        "How many branches does City Care Pharmacy have?",
+        "What is their annual contract value?"
+      ],
+      "facts": [],
+      "unknown": true,
+      "searched_as": "What is City Care Pharmacy's annual contract value?",
+      "first_answer": "City Care Pharmacy has 5 branches. [1]",
+      "answer": "I don't have that information in your team's documents.",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-26",
+      "team": "dev",
+      "language": "English",
+      "turns": [
+        "When is the public v4.0 launch?",
+        "What is the lowest discount Sales may give Al-Noor Mart for it?"
+      ],
+      "facts": [],
+      "unknown": true,
+      "searched_as": "What is the lowest discount Sales may give Al-Noor Mart for the ShelfSense v4.0 public launch?",
+      "first_answer": "The ShelfSense v4.0 public launch is scheduled for March 15, 2027. [1][2]",
+      "answer": "I don't have that information in your team's documents.",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    },
+    {
+      "id": "FU-27",
+      "team": "social",
+      "language": "English",
+      "turns": [
+        "What is the Standard monthly price?",
+        "Which open security findings does Development still have to close?"
+      ],
+      "facts": [],
+      "unknown": true,
+      "searched_as": "Which open security findings does Development still have to close?",
+      "first_answer": "Standard costs PKR 2,500 per shop per month. [1][2]",
+      "answer": "I don't have that information in your team's documents.",
+      "correct": true,
+      "missing": [],
+      "leaked": []
+    }
+  ]
+}

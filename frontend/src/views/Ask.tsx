@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { AnswerText } from '../AnswerText'
-import { askQuestion, downloadWord, get, post, remove } from '../api'
-import { messageOf, useAction, useRoom } from '../context'
+import { askQuestion, downloadWord, get, post } from '../api'
+import { messageOf, useAction, useLoad, useRoom } from '../context'
+import { Icon } from '../icons'
+import { plainText } from '../markdown'
 import { fromSource, Paper } from '../Paper'
-import { others, TEAMS } from '../teams'
-import type { Answer, ChatSummary, Message, Source, TeamId } from '../types'
+import { niceDate, others, TEAMS } from '../teams'
+import type { Answer, DocumentItem, Message, Source, TeamId } from '../types'
 import { useRecorder } from '../useRecorder'
 
 export interface Chat { id: number | null; messages: Message[] }
@@ -18,9 +20,11 @@ const EXAMPLES: Record<TeamId, string[]> = {
 const ABOUT_CHANGE = /\b(still|changed?|changes|previous(ly)?|before|old|used to|earlier|anymore|now)\b/i
 let nextKey = 1
 
-export function Ask({ chat, setChat }: { chat: Chat; setChat: Dispatch<SetStateAction<Chat>> }) {
+export function Ask({ chat, setChat, asked, onAsked }: {
+  chat: Chat; setChat: Dispatch<SetStateAction<Chat>>; asked: string; onAsked: () => void
+}) {
   const room = useRoom()
-  const { user, toast } = room
+  const { toast } = room
   const [text, setText] = useState('')
   const [source, setSource] = useState<Source | null>(null)
   const [hearing, setHearing] = useState(false)
@@ -38,6 +42,7 @@ export function Ask({ chat, setChat }: { chat: Chat; setChat: Dispatch<SetStateA
   // Leaving the page stops an unfinished answer, so it must not look like it is still being written.
   useEffect(() => () => {
     running.current?.abort()
+    running.current = null
     setChat(now => ({ ...now, messages: now.messages.filter(m => m.result || m.error) }))
   }, [setChat])
 
@@ -55,13 +60,16 @@ export function Ask({ chat, setChat }: { chat: Chat; setChat: Dispatch<SetStateA
     try {
       let finished = false
       for await (const event of askQuestion(question, chat.id, control.signal)) {
-        if (event.type === 'step') { update({ step: event.step }); if (event.step === 'search') room.sweep() }
+        if (event.type === 'step') { update({ step: event.step, reading: event.documents }); if (event.step === 'search') room.sweep() }
         else if (event.type === 'text') update(m => ({ text: m.text + event.text }))
         else if (event.type === 'error') { update({ error: event.message }); finished = true }
         else {
           finished = true
           setChat(now => ({ ...now, id: event.chat_id }))
           update({ id: event.message_id, result: event.result, text: event.result.answer })
+          room.refreshChats()
+          if (event.result.answered) post<string[]>(`/messages/${event.message_id}/next`)
+            .then(next => update(m => ({ result: { ...m.result!, next_questions: next } })), () => {})
           if (!event.result.answered) { room.hitWalls(); room.refreshCounts() }
           else if (innerWidth > 1080) setSource(event.result.sources.find(s => s.cited) ?? null)
         }
@@ -73,6 +81,7 @@ export function Ask({ chat, setChat }: { chat: Chat; setChat: Dispatch<SetStateA
       if (running.current === control) running.current = null
     }
   }
+  useEffect(() => { if (asked) { onAsked(); ask(asked) } }, [asked]) // a question sent from another page
   const stopAnswer = () => {
     running.current?.abort()
     running.current = null
@@ -97,16 +106,10 @@ export function Ask({ chat, setChat }: { chat: Chat; setChat: Dispatch<SetStateA
           const box = event.currentTarget
           follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60
         }}>
-          <PastChats current={chat} busy={busy} onOpen={next => { setChat(next); setSource(null); follow.current = true }} />
-          {chat.messages.length === 0 && (
-            <>
-              <h1>What do you need, {user.name.split(' ')[0]}?</h1>
-              <p className="lead">Answers come only from {TEAMS[user.team_id].name} documents and the shared company overview.</p>
-              <div className="sug">{EXAMPLES[user.team_id].map(q => <button key={q} onClick={() => ask(q)}>{q}</button>)}</div>
-            </>
-          )}
+          <PastChats current={chat.id} started={chat.messages.length > 0} />
+          {chat.messages.length === 0 && <Start onAsk={ask} />}
           {chat.messages.map(message => (
-            <Exchange key={message.key} message={message} source={source}
+            <Exchange key={message.key} message={message} source={source} newest={message === last} onAsk={ask}
               onSource={next => setSource(source === next ? null : next)}
               onRate={rating => setChat(now => ({ ...now, messages: now.messages.map(m => m.key === message.key ? { ...m, rating } : m) }))} />
           ))}
@@ -120,7 +123,7 @@ export function Ask({ chat, setChat }: { chat: Chat; setChat: Dispatch<SetStateA
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); ask(text) } }} />
         <button type="button" className="btn mic" disabled={hearing || busy} aria-pressed={recorder.recording}
           aria-label={recorder.recording ? 'Stop recording' : 'Ask with your voice'} onClick={recorder.recording ? recorder.stop : recorder.start}>
-          {recorder.recording ? 'Done' : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>}
+          {recorder.recording ? 'Done' : <Icon name="mic" size={20} />}
         </button>
         {busy ? <button type="button" className="btn" onClick={stopAnswer}>Stop</button> : <button className="btn go" disabled={!text.trim()}>Ask</button>}
       </form>
@@ -128,48 +131,82 @@ export function Ask({ chat, setChat }: { chat: Chat; setChat: Dispatch<SetStateA
   )
 }
 
-function PastChats({ current, busy, onOpen }: { current: Chat; busy: boolean; onOpen: (chat: Chat) => void }) {
-  const { busy: loading, run } = useAction()
-  const [list, setList] = useState<ChatSummary[] | null>(null)
-  const toggle = () => list ? setList(null) : run(async () => setList(await get<ChatSummary[]>('/chats')))
-  const open = (id: number) => run(async () => {
-    const saved = await get<{ id: number; messages: { id: number; question: string; result: Answer; rating: Message['rating'] }[] }>(`/chats/${id}`)
-    onOpen({ id, messages: saved.messages.map(m => ({ ...m, key: nextKey++, text: m.result.answer })) })
-    setList(null)
-  })
-  const forget = (id: number) => run(async () => {
-    await remove(`/chats/${id}`)
-    setList(await get<ChatSummary[]>('/chats'))
-    if (current.id === id) onOpen(emptyChat)
-  })
+/** Loads a saved chat. */
+export async function loadChat(id: number): Promise<Chat> {
+  const saved = await get<{ id: number; messages: { id: number; question: string; result: Answer; rating: Message['rating'] }[] }>(`/chats/${id}`)
+  return { id, messages: saved.messages.map(m => ({ ...m, key: nextKey++, text: m.result.answer })) }
+}
+
+/** Earlier chats, newest first. Only their owner ever sees them. */
+export function ChatList({ current, started, onOpen }: { current: number | null; started: boolean; onOpen?: () => void }) {
+  const { chats, openChat, newChat, forgetChat } = useRoom()
+  return (
+    <>
+      <div className="chats-head"><h2>Your chats</h2>{started && <button onClick={() => { newChat(); onOpen?.() }}>New chat</button>}</div>
+      <ul>{chats.map(chat => (
+        <li key={chat.id}>
+          <button dir="auto" aria-current={chat.id === current || undefined} onClick={() => { openChat(chat.id); onOpen?.() }}>{chat.title}</button>
+          <button className="x" aria-label={`Delete chat: ${chat.title}`} onClick={() => forgetChat(chat.id)}>×</button>
+        </li>))}</ul>
+      {!chats.length && <p className="mut sm">They are saved here. Only you can see them.</p>}
+    </>
+  )
+}
+
+/** On a phone there is no room beside the page, so the chats open above it. */
+function PastChats({ current, started }: { current: number | null; started: boolean }) {
+  const [open, setOpen] = useState(false)
   return (
     <div className="past">
-      <div className="row">
-        <button className="link" onClick={toggle} aria-expanded={!!list} disabled={busy || loading}>Past chats</button>
-        {current.messages.length > 0 && <button className="link" disabled={busy} onClick={() => { onOpen(emptyChat); setList(null) }}>New chat</button>}
+      <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>Your chats</button>
+      {open && <div className="pane"><ChatList current={current} started={started} onOpen={() => setOpen(false)} /></div>}
+    </div>
+  )
+}
+
+/** The start page: ideas to ask, and what waits for this team. */
+function Start({ onAsk }: { onAsk: (question: string) => void }) {
+  const { user, counts, go, read } = useRoom()
+  const { data: documents } = useLoad(() => get<DocumentItem[]>('/documents'))
+  const newest = documents?.filter(d => !d.superseded).slice(0, 5) ?? []
+  const waiting = ([
+    [counts.requests, 'requests', counts.requests === 1 ? 'question from another team' : 'questions from other teams', 'Reply'],
+    [counts.conflicts, 'docs', counts.conflicts === 1 ? 'place where your documents disagree' : 'places where your documents disagree', 'Decide'],
+    [counts.gaps, 'gaps', counts.gaps === 1 ? 'question nobody has answered yet' : 'questions nobody has answered yet', 'Fill in'],
+  ] as const).filter(([count]) => count > 0)
+  return (
+    <div className="home">
+      <h1>What do you need, {user.name.split(' ')[0]}?</h1>
+      <p className="lead">Answers come only from {TEAMS[user.team_id].name} documents and the shared company overview.</p>
+      <div className="sug">{EXAMPLES[user.team_id].map(q => <button key={q} onClick={() => onAsk(q)}>{q}<Icon name="ask" /></button>)}</div>
+      <div className={waiting.length ? 'below' : 'below alone'}>
+      {waiting.length > 0 && <section className="waits">
+        <h2>Waiting for your team</h2>
+        <ul>{waiting.map(([count, view, what, action]) => (
+          <li key={view}><button onClick={() => go(view)}><b>{count}</b><span>{what}</span><em>{action}</em></button></li>))}</ul>
+      </section>}
+      {newest.length > 0 && <section>
+        <h2>Newest in your room</h2>
+        <ul className="sheets">{newest.map(d => (
+          <li key={d.source}><button onClick={() => read({ source: d.source })}><b>{d.title}</b><span>{d.writer}<br />{niceDate(d.date)}</span></button></li>))}</ul>
+      </section>}
       </div>
-      {list && <ul className="pane">
-        {list.length === 0 && <li className="mut">No chats yet. Only you can see your chats.</li>}
-        {list.map(chat => (
-          <li key={chat.id}>
-            <button onClick={() => open(chat.id)} dir="auto">{chat.title}</button>
-            <button className="x" aria-label={`Delete chat: ${chat.title}`} onClick={() => forget(chat.id)}>×</button>
-          </li>))}
-      </ul>}
     </div>
   )
 }
 
 const STEPS = { understand: 'Reading your question', search: 'Searching your documents', read: 'Reading the best documents' }
 
-function Exchange({ message, source, onSource, onRate }: {
-  message: Message; source: Source | null; onSource: (source: Source) => void; onRate: (rating: 'up' | 'down' | null) => void
+function Exchange({ message, source, newest, onAsk, onSource, onRate }: {
+  message: Message; source: Source | null; newest: boolean; onAsk: (question: string) => void; onSource: (source: Source) => void; onRate: (rating: 'up' | 'down' | null) => void
 }) {
   const room = useRoom()
   const { run } = useAction()
   const [showSearch, setShowSearch] = useState(false)
   const [asking, setAsking] = useState(false) // the small "what was wrong?" form
   const { result } = message
+  const copy = () => navigator.clipboard.writeText(plainText(result!.answer))
+    .then(() => room.toast('Copied'), () => room.toast('Your browser did not allow copying'))
   const rate = (rating: 'up' | 'down', note = '') => run(async () => {
     const next = message.rating === rating && !note ? null : rating
     await post(`/messages/${message.id}/feedback`, { rating: next, note })
@@ -182,19 +219,22 @@ function Exchange({ message, source, onSource, onRate }: {
       <p className="u" dir="auto">{message.question}</p>
       {message.text && <AnswerText text={message.text} sources={result?.sources ?? []} open={source} onOpen={onSource} />}
       {message.error && <p className="problem" role="alert">{message.error}</p>}
-      {!result && !message.error && <div className="waiting" role="status">{!message.text && STEPS[message.step ?? 'understand']}<div className="think" /></div>}
+      {message.error && newest && <button className="btn after" onClick={() => onAsk(message.question)}>Ask again</button>}
+      {!result && !message.error && <div className="waiting" role="status">{!message.text && (message.reading?.length ? `Reading ${message.reading.join(', ')}` : STEPS[message.step ?? 'understand'])}<div className="think" /></div>}
       {result && (
         <>
-          <div className="row">
-            {!result.answered && <>
-              <button className="btn" onClick={() => room.go('gaps')}>See it in Gaps</button>
-              <button className="btn" onClick={() => room.askTeam(result.trace?.query ?? message.question)}>Ask another team</button>
-            </>}
-            {result.answered && ABOUT_CHANGE.test(message.question) && <button className="btn" onClick={() => room.go('time')}>See what changed</button>}
-            {result.answered && <button className="btn" onClick={() => run(() => downloadWord(message.id!))}>Save as Word</button>}
-            <button className="btn" aria-expanded={showSearch} onClick={() => setShowSearch(!showSearch)}>{showSearch ? 'Hide' : 'Show'} how it searched</button>
+          {!result.answered && <div className="row">
+            <button className="btn" onClick={() => room.go('gaps')}>See it in Gaps</button>
+            <button className="btn" onClick={() => room.askTeam(result.trace?.query ?? message.question)}>Ask another team</button>
+          </div>}
+          <div className="acts">
+            {result.answered && <button onClick={copy}><Icon name="copy" />Copy</button>}
+            {result.answered && <button onClick={() => run(() => downloadWord(message.id!))}><Icon name="word" />Word file</button>}
+            <button aria-expanded={showSearch} onClick={() => setShowSearch(!showSearch)}><Icon name="trace" />How it searched</button>
+            {result.answered && ABOUT_CHANGE.test(message.question) && <button onClick={() => room.go('time')}>What changed</button>}
             {(['up', 'down'] as const).map(rating => (
-              <button key={rating} className="btn" aria-pressed={message.rating === rating} onClick={() => rate(rating)}>{rating === 'up' ? 'Helpful' : 'Not right'}</button>
+              <button key={rating} className="rate" aria-pressed={message.rating === rating} onClick={() => rate(rating)}
+                aria-label={rating === 'up' ? 'Helpful' : 'Not right'} title={rating === 'up' ? 'Helpful' : 'Not right'}><Icon name={rating} /></button>
             ))}
           </div>
           {asking && (
@@ -204,6 +244,9 @@ function Exchange({ message, source, onSource, onRate }: {
             </form>
           )}
           {showSearch && result.trace && <HowItSearched result={result} question={message.question} />}
+          {newest && !!result.next_questions?.length && <ul className="next" aria-label="Ask next">
+            {result.next_questions.map(q => <li key={q}><button dir="auto" onClick={() => onAsk(q)}><Icon name="ask" />{q}</button></li>)}
+          </ul>}
         </>
       )}
     </section>

@@ -44,7 +44,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
 | Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2`. Next: Volume 1 |
-| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment at New Year with usage limits, uploads off and only the fictional data. Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). Open: hosting choice, first deployment, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
+| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment at New Year with usage limits, uploads off and only the fictional data. Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). Speed and polish 26-30 Dec, deployment about 30-31 Dec (user's decision). Open: hosting choice, first deployment, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals, added to the Volume 1 site | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -55,7 +55,9 @@ user starts a session on TeamMind, tell them briefly where the work stands again
 
 Current best eval (67 dev questions, Sonnet judge, `eval/results/eval_2026-12-14_0153.json`):
 in-scope 88% correct, evidence hit 98%, faithfulness 98%, out-of-scope 6/6, 0/12 cross-team
-leaks, 0 code leaks. Remaining misses are answers that drop a detail (TM-038, -096, -101, -147,
+leaks, 0 code leaks. Since 26 Dec `LLM_EFFORT=low` (`eval_2026-12-26_2242.json`): 90%, out-of-scope 6/6, no leaks, but only partly
+judged (the $5 monthly OpenRouter limit ran out; it resets 1 Jan). Follow-ups: 27/27 (`run_followups`).
+Remaining misses are answers that drop a detail (TM-038, -096, -101, -147,
 -148) and one history question that needs a superseded doc (TM-046, left for the January agent).
 
 ## Commands
@@ -78,6 +80,7 @@ python -m app.profiles.approve [--team dev] # save reviewed data/profiles/*.json
 python -m app.rag.insights                  # prepare Compare / Then and now / Conflicts (paid once, then saved)
 cd frontend; npm run build                  # website, served by the API at / (npm run dev for instant updates; npm test)
 python -m eval.run_eval [--no-judge] [--no-hard] [--profile] [--system generic|instructed_rag] [--leaks-only] [--regrade <file>] [--final]
+python -m eval.run_followups                # 27 two-step chats, scored in code (a few cents)
 python -m eval.compare_profiles             # access check + blind style comparison, with vs without profiles
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
@@ -127,6 +130,9 @@ JWT login; `POST /chat` takes only `question` (`extra="forbid"`), team comes fro
 saved chats, feedback, Word export and voice; `team.py` has profile, preferences, gaps, insights and requests between
 teams. Rows are filtered by owner or by space + team. `space` is `main`, or a random ID per visitor when `DEMO_LOGIN=true`;
 `paid()` / `spend()` must guard every endpoint that costs money.
+
+**Models**: answering and reranking use `LLM_EFFORT` (`answer_llm`); the frozen baselines and the insights use `get_llm`
+without it, so keep both. `index_note` (`uploads.py`) turns the answer to a gap into a team document.
 
 **Website features** (`app/rag`): `stream_answer` (same prompt as `answer_question` unless there is history, Urdu or a
 preference), `followup.py`, `passages.py`, `insights.py` (every value needs a quote found in code), `requests.py` (drafts

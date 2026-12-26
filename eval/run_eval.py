@@ -381,7 +381,8 @@ def main() -> None:
                   "reference_date": reference_date().isoformat(),
                   "sample": "leaks" if args.leaks_only else "v0.1" if args.no_hard else "v0.1+hard"}
         if args.system == "teammind":
-            config.update(embedding_model=settings.embedding_model, retrieval_parent=settings.retrieval_parent,
+            config.update(embedding_model=settings.embedding_model, llm_effort=settings.llm_effort,
+                          retrieval_parent=settings.retrieval_parent,
                           retrieval_hybrid=settings.retrieval_hybrid, retrieval_rerank=settings.retrieval_rerank,
                           profile_in_prompt=use_profile, score_threshold=SCORE_THRESHOLD,
                           top_k=TOP_DOCS if settings.retrieval_parent == "document" else TOP_K)

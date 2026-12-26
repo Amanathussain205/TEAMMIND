@@ -43,3 +43,18 @@ export function parse(answer: string): Block[] {
   }
   return blocks
 }
+
+/** An answer as plain text, for copying into an email or chat: no source numbers and no markup. */
+export const plainText = (answer: string) => answer
+  .replace(/(?:[ \t]*\[\d+\])+/g, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '').replace(/`/g, '').trim()
+
+/** Text before, inside and after a quote, or null when it is not there. Spacing may differ. */
+export function splitAt(text: string, quote: string): [string, string, string] | null {
+  const words = quote.trim().split(/\s+/).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const found = words[0] ? new RegExp(words.join('\\s+')).exec(text) : null
+  return found && [text.slice(0, found.index), found[0], text.slice(found.index + found[0].length)]
+}
+
+/** True when every typed word appears in the name. */
+export const matches = (name: string, typed: string) =>
+  typed.toLowerCase().split(/\s+/).every(word => name.toLowerCase().includes(word))

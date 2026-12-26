@@ -15,9 +15,11 @@ from app.api.chat import paid
 from app.core.auth import User
 from app.core.database import DecisionRow, GapRow, PreferenceRow, RequestRow, UserRow, get_session
 from app.core.limits import spend
+from app.ingestion.uploads import InvalidDocument, index_note
 from app.profiles.store import load_approved
 from app.rag.insights import PRESETS, CompareTable, ConflictCheck, Insight, ThenAndNow, clean_words
 from app.rag.requests import NotAllowedToShare, check_reply, draft_reply
+from app.retrieval.retriever import refresh_keyword_index
 
 router = APIRouter(tags=["team"])
 
@@ -106,6 +108,30 @@ def change_gap(gap_id: int, change: GapChange, user: CurrentUser) -> dict:
         row.status = change.status
         row.assignee = change.assignee if change.status == "assigned" else None
         row.updated_at = datetime.now(timezone.utc)
+        session.commit()
+        return _gap(row)
+
+
+class GapAnswer(Body):
+    text: str = Field(min_length=10, max_length=4000)
+
+
+@router.post("/gaps/{gap_id}/answer")
+def answer_gap(gap_id: int, body: GapAnswer, user: CurrentUser) -> dict:
+    """Write down what the documents were missing. It becomes a document of the team, so the next
+    person who asks gets an answer with a source and the writer's name."""
+    if user.is_visitor:
+        raise HTTPException(403, "Adding documents is off in the public demo")
+    with get_session() as session:
+        row = session.get(GapRow, gap_id)
+        if row is None or row.space != user.space or row.team_id != user.team_id:
+            raise HTTPException(404, "Gap not found")
+        try:
+            index_note(row.id, row.question, body.text, user)
+        except InvalidDocument as error:
+            raise HTTPException(422, str(error)) from error
+        refresh_keyword_index()
+        row.status, row.assignee, row.updated_at = "answered", user.name, datetime.now(timezone.utc)
         session.commit()
         return _gap(row)
 

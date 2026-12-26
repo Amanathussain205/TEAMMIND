@@ -38,6 +38,28 @@ def _overlap(claim: set[str], text: str) -> float:
     return shared - 0.01 * len(found)
 
 
+def _with_neighbours(claim: set[str], passage: str, quote: str) -> str:
+    """Extend the quote with the sentences beside it while they prove more of the claim (two or more
+    words that the quote does not hold yet). Still one piece of text, copied from the document."""
+    sentences = [m.span() for m in re.finditer(r"\S.*?(?=" + SENTENCE.pattern + r"|\s*$)", passage)]
+    place = passage.find(quote)
+    at = next((i for i, (start, _) in enumerate(sentences) if start == place), None)
+    if not quote or at is None:
+        return quote
+    first = last = at
+    known = words(quote)
+    for step in (1, -1):
+        i = at + step
+        while 0 <= i < len(sentences):
+            new = (words(passage[slice(*sentences[i])]) & claim) - known
+            if len(new) < 2:
+                break
+            known |= new
+            first, last = min(first, i), max(last, i)
+            i += step
+    return passage[sentences[first][0]:sentences[last][1]]
+
+
 def best_passage(document: str, claims: list[str]) -> tuple[str, str, str]:
     """(section, passage, quote): the line that supports the claims best, and its best sentence.
 
@@ -55,4 +77,5 @@ def best_passage(document: str, claims: list[str]) -> tuple[str, str, str]:
             score = _overlap(claim, sentence)
             if score > best_score:
                 best, best_score = (section, line.strip(), sentence.strip()), score
-    return best
+    section, passage, quote = best
+    return section, passage, _with_neighbours(claim, passage, quote)

@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { get, post } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
-import { FullPaper, fromProof, Paper } from '../Paper'
+import { fromProof, Paper } from '../Paper'
 import { niceDate } from '../teams'
-import type { Conflict, DocumentItem, DocumentText } from '../types'
+import type { Conflict, DocumentItem } from '../types'
 
 interface Check { conflicts: Conflict[]; documents: number }
 
@@ -12,7 +12,6 @@ export function Documents() {
   const { data: documents, error, reload } = useLoad(() => get<DocumentItem[]>('/documents'))
   const { data: check, set: setCheck } = useLoad(() => get<{ result: Check | null }>('/insights/conflicts'))
   const { busy, run } = useAction()
-  const [open, setOpen] = useState<DocumentText | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const result = check?.result
   const undecided = result?.conflicts.filter(c => !c.decided) ?? []
@@ -27,9 +26,9 @@ export function Documents() {
     setCheck(await get<{ result: Check | null }>('/insights/conflicts'))
   })
   const decide = (key: string, decision: 'first' | 'second' | 'both') => run(async () =>
-    setCheck({ result: await post<Check>('/insights/conflicts/decide', { key, decision }) }))
+    {
+    setCheck({ result: await post<Check>('/insights/conflicts/decide', { key, decision }) }); room.refreshCounts() })
 
-  if (open) return <div className="reading"><button className="link" onClick={() => setOpen(null)}>All documents</button><FullPaper text={open} onClose={() => setOpen(null)} /></div>
   return (
     <>
       <h1>{!result ? 'Do your documents agree with each other?' : undecided.length ? 'These documents disagree' : result.conflicts.length ? 'Every conflict has a decision' : 'Your documents agree with each other'}</h1>
@@ -57,7 +56,7 @@ export function Documents() {
       ))}
       <ul className="pane docs">{documents?.map(d => (
         <li key={d.source}>
-          <div><button className="title" onClick={() => run(async () => setOpen(await get<DocumentText>(`/documents/text?source=${encodeURIComponent(d.source)}`)))}>{d.title}</button><p>{d.writer}, {niceDate(d.date)}</p></div>
+          <div><button className="title" onClick={() => room.read({ source: d.source })}>{d.title}</button><p>{d.writer}, {niceDate(d.date)}</p></div>
           <span className={`st ${disputed.has(d.title) ? 'w' : d.superseded ? 'o' : ''}`}>{disputed.has(d.title) ? 'Needs a decision' : d.superseded ? 'Old version' : d.shared ? 'Shared' : d.uploaded ? 'Added by your team' : 'Current'}</span>
         </li>))}</ul>
     </>

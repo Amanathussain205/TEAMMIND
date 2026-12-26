@@ -358,6 +358,10 @@ tells you your food is coming.
 - **Follow-ups** ([app/rag/followup.py](../app/rag/followup.py)): "and for 3 shops?" means nothing to a
   search. The AI first turns it into a complete question. Urdu questions become English for the search,
   and the answer comes back in Urdu.
+- **What to ask next**: after the answer, one small AI call suggests three questions that the same
+  documents can answer.
+- **Filling a gap**: when TeamMind says "I don't know", someone in the team can write the answer. It is
+  saved as a small document, so the next person gets it with its source.
 - **The exact sentence** ([app/rag/passages.py](../app/rag/passages.py)): code picks the sentence of the
   cited document that shares the most words with the answer, like a highlighter pen.
 - **Compare, Then and now, Conflicts** ([app/rag/insights.py](../app/rag/insights.py)): here the AI reads all
@@ -592,7 +596,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 260 checks in a few minutes. They are the project's safety net: after any change,
+`pytest` runs 265 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -653,6 +657,7 @@ shows the empty template.
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `OPENAI_API_KEY`                       | Key for the answering model and for embeddings                                         |
 | `LLM_MODEL`                            | The model that writes answers (GPT-6 Luna)                                             |
+| `LLM_EFFORT`                           | How long the model thinks before it answers. `low` is faster and scored just as well    |
 | `EMBEDDING_MODEL`                      | `text-embedding-3-small`. Changing it means re-indexing everything                     |
 | `JUDGE_PROVIDER`, `OPENROUTER_API_KEY` | The judge runs through OpenRouter                                                      |
 | `JUDGE_MODEL` / `FINAL_JUDGE_MODEL`    | Sonnet 5.5 for development runs / Opus 5.5 for the final run                           |
@@ -696,6 +701,7 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | Compare answers with and without the profiles       | `python -m eval.compare_profiles`                            |
 | Run the exam on a comparison system                 | `python -m eval.run_eval --system generic` (or `instructed_rag`) |
 | Ask only about other teams' data (cheap)            | `python -m eval.run_eval --leaks-only`                       |
+| Test follow-up questions (a few cents)              | `python -m eval.run_followups`                               |
 | Re-mark saved answers with the judge                | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 
 ---

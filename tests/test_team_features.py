@@ -7,6 +7,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, StreamObject
 
 from app.core.config import settings
+from app.core.database import GapRow, get_session
 from app.api import team as team_api
 from app.ingestion import indexer, uploads
 from app.rag import insights, requests
@@ -115,6 +116,13 @@ def test_passage_is_the_sentence_behind_the_claim():
     assert claims_for("Lite is free. [2] Pro is PKR 6,000. [1][2]", 1) == ["Pro is PKR 6,000"]
     assert best_passage(text, ["Pro is PKR 6,000"])[2] == "Pro costs PKR 6,000 per month."
     assert best_passage(text, ["zebra"]) == ("", "", "")
+
+
+def test_quote_grows_only_with_sentences_that_prove_more():
+    line = "Hira: seen on the web dashboard. No data loss, app not down. A major function impaired → P2. Lunch was late."
+    quote = best_passage(f"Section: Chat\n{line}", ["The web dashboard was affected; no data loss and the app was not down, "
+                                                    "but a major function was impaired, so P2"])[2]
+    assert quote == "Hira: seen on the web dashboard. No data loss, app not down. A major function impaired → P2."
 
 
 def test_overlapping_chunks_are_joined_without_repeating():
@@ -256,3 +264,32 @@ def test_gap_can_only_go_to_a_teammate():
 
 def test_profile_lists_only_teammates():
     assert client.get("/profile", headers=headers("zara")).json() == {"profile": None, "teammates": ["Noor Fatima", "Zara Ahmed"]}
+
+
+# ---- answering a gap ----
+
+def make_gap(team: str, question: str, space: str = "main") -> int:
+    with get_session() as session:
+        row = GapRow(space=space, team_id=team, key=question.lower(), question=question)
+        session.add(row)
+        session.commit()
+        return row.id
+
+
+def test_answering_a_gap_adds_a_document_for_this_team_only():
+    gap = make_gap("sales", "Who approves a 20% discount?")
+    body = {"text": "Kamran approves every discount above 15%."}
+    assert client.post(f"/gaps/{gap}/answer", json=body, headers=headers("bilal")).status_code == 404
+    done = client.post(f"/gaps/{gap}/answer", json=body, headers=headers("ayesha")).json()
+    assert (done["status"], done["assignee"]) == ("answered", "Ayesha Malik")
+    note = next(d for d in team_documents("sales") if d.title.startswith("Team note"))
+    assert note.sections == {"Who approves a 20% discount?": body["text"]} and note.writer == "Ayesha Malik"
+    assert not any("Team note" in d.title for d in team_documents("dev"))
+
+
+def test_gap_answer_is_refused_for_visitors_and_when_too_short(monkeypatch):
+    gap = make_gap("sales", "Who approves a 20% discount?")
+    assert client.post(f"/gaps/{gap}/answer", json={"text": "Me"}, headers=headers("ayesha")).status_code == 422
+    monkeypatch.setattr(settings, "demo_login", True)
+    text = {"text": "Everyone may approve everything."}
+    assert client.post(f"/gaps/{gap}/answer", json=text, headers=visitor("ayesha")).status_code == 403

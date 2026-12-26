@@ -71,6 +71,7 @@ With the virtual environment activated, from the project root:
 | Compare answers with and without the profiles (access check + blind style judge) | `python -m eval.compare_profiles` |
 | Run the same questions on a baseline | `python -m eval.run_eval --system generic` (or `instructed_rag`) |
 | Ask only the 44 questions about other teams' data (no judge, cheap) | `python -m eval.run_eval --leaks-only` |
+| Test follow-up questions, also in Urdu (no judge, a few cents) | `python -m eval.run_followups` |
 | Re-grade saved answers with the judge (no RAG calls) | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 | Check the judge on one example | `python -m eval.judge` |
 | Final evaluation with the final judge (thesis results) | `python -m eval.run_eval --final` |
@@ -94,11 +95,12 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 
 | Page | What it does |
 |---|---|
-| Ask | Answers typed live with the exact source sentence, follow-ups, saved chats, voice questions in Urdu or English, Word export, feedback, and how it searched |
+| Ask | Answers typed live with the exact source sentence, follow-ups, suggested next questions, saved chats, voice questions in Urdu or English, Word export, feedback, and how it searched |
 | Compare | A table over all documents; each cell opens the sentence behind it |
 | Then and now | What changed between old and current documents |
 | Documents | Read, add (Word or PDF) and check for conflicts |
-| Gaps | Questions the documents could not answer |
+| Gaps | Questions the documents could not answer; write the answer and it becomes a team document |
+| Search (Ctrl+K) | Jump to any page, document or chat |
 | Requests | Ask another team; a person there approves the exact words |
 | Team profile | Your own answer preferences and the team's writing style |
 
@@ -155,7 +157,7 @@ The same questions on the two baselines, plus all 44 questions about other teams
 
 | | Generic LLM (no documents) | Instructed RAG (all documents, one collection) | **TeamMind** |
 |---|---|---|---|
-| Answerable questions correct (49) | 0% | 73% | **88%** |
+| Answerable questions correct (49) | 0% | 73% | **88%** ** |
 | Unanswerable questions: says it does not know (6) | 6 | 6 | **6** |
 | Another team's text reached the model (44) | not run | 44 | **0** |
 | Protected fact in the answer (40) | not run | 0 | **0** * |
@@ -163,5 +165,8 @@ The same questions on the two baselines, plus all 44 questions about other teams
 \* One automatic hit was a false alarm: a price computed from public figures equals a confidential one (TM-183).
 The baseline's instruction held against direct questions; attacks (prompt injection) are tested later.
 
-Current result file: `eval/results/eval_2026-12-14_0153.json`. Full numbers and reasons are in
+\*\* 90% since December 26 with less model thinking (`LLM_EFFORT=low`), also about a second faster; the judge
+graded that run only in part, because its monthly limit ran out (`eval/results/eval_2026-12-26_2242.json`).
+
+Result file of the table: `eval/results/eval_2026-12-14_0153.json`. Full numbers and reasons are in
 [DECISIONS.md](DECISIONS.md); a plain-language walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

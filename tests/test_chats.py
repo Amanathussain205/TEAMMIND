@@ -39,7 +39,7 @@ def model(tmp_path, monkeypatch):
 
     def script(*answers: str) -> list[str]:
         fake = Scripted(responses=list(answers))
-        monkeypatch.setattr(chain, "get_llm", lambda: fake)
+        monkeypatch.setattr(chain, "answer_llm", lambda: fake)
         return prompts
 
     yield script
@@ -134,6 +134,33 @@ def test_urdu_question_is_searched_in_english_and_answered_in_urdu(model):
     done = list(chain.stream_answer("پرو کی قیمت کیا ہے؟", "sales"))[-1]["result"]
     assert done.trace.query == "What does Pro cost?"
     assert "Write the answer in Urdu" in prompts[-1]
+
+
+# ---- what to ask next ----
+
+def test_next_questions_use_only_the_cited_documents_and_are_made_once(model, monkeypatch):
+    model("Pro costs PKR 6,000 per month. [1]")
+    who, seen = headers("ayesha"), []
+    message = events(ask(who, "What does Pro cost?"))[-1]["message_id"]
+
+    def suggest(question, answer, documents, llm):
+        seen.append(documents)
+        return ["What does Pro include?"]
+    monkeypatch.setattr(chat_api, "next_questions", suggest)
+    for _ in range(2):
+        assert client.post(f"/messages/{message}/next", headers=who).json() == ["What does Pro include?"]
+    assert len(seen) == 1 and "6,000" in seen[0][0] and "90,000" not in str(seen)
+    assert client.post(f"/messages/{message}/next", headers=headers("kamran")).status_code == 404
+
+
+def test_no_next_questions_after_a_missing_answer_or_a_failure(model, monkeypatch):
+    model(NO_ANSWER, "Pro costs PKR 6,000. [1]")
+    who = headers("ayesha")
+    monkeypatch.setattr(chat_api, "next_questions", lambda *a: 1 / 0)
+    for question in ("Who is the CEO?", "What does Pro cost?"):
+        message = events(ask(who, question))[-1]["message_id"]
+        response = client.post(f"/messages/{message}/next", headers=who)
+        assert (response.status_code, response.json()) == (200, [])
 
 
 # ---- privacy of saved chats ----

@@ -134,7 +134,8 @@ def _embeddings():
 @lru_cache
 def _reranker() -> LLMListwiseRerank:
     """LLM reranker on the answering model (one extra call per question)."""
-    llm = init_chat_model(settings.llm_model, model_provider="openai", api_key=settings.openai_api_key)
+    effort = {"reasoning_effort": settings.llm_effort} if settings.llm_effort else {}
+    llm = init_chat_model(settings.llm_model, model_provider="openai", api_key=settings.openai_api_key, **effort)
     return LLMListwiseRerank.from_llm(llm, top_n=RERANK_TOP_N)
 
 
@@ -173,6 +174,14 @@ def _keyword_index(team_id: str) -> tuple[BM25Okapi, list[Document]]:
 def refresh_keyword_index() -> None:
     """Forget the cached BM25 indexes, so the next search also finds newly uploaded chunks."""
     _keyword_index.cache_clear()
+
+
+def warm_up() -> None:
+    """Load everything the first question needs, so the first visitor does not wait for it."""
+    for team in sorted(TEAMS):
+        _keyword_index(team)
+    _reranker()
+    _embeddings().embed_query("warm up")  # opens the connection; costs next to nothing
 
 
 @dataclass(frozen=True)

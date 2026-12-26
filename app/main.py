@@ -5,6 +5,8 @@ Interactive docs:           http://127.0.0.1:8000/docs
 """
 
 import logging
+from contextlib import asynccontextmanager
+from threading import Thread
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -14,10 +16,26 @@ from sqlalchemy.exc import OperationalError
 from app.api import auth, chat, documents, team
 from app.core.limits import LimitReached
 from app.ingestion.loaders import REPO_ROOT
+from app.retrieval.retriever import warm_up
 
 log = logging.getLogger(__name__)
 
+
+def _warm_up() -> None:
+    try:
+        warm_up()
+    except Exception as error:  # no index or no internet yet: the first question reports it properly
+        log.warning("Warm-up skipped: %s", error)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Thread(target=_warm_up, daemon=True).start()  # in the background, so the site opens at once
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="TeamMind",
     version="0.3.0",
     description="Team-isolated RAG assistant. Log in with a demo user, then ask your team's documents.",

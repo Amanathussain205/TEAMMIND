@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { readLines } from './api'
-import { inline, parse } from './markdown'
+import { inline, matches, parse, plainText, splitAt } from './markdown'
 
 test('citations, bold text and unknown HTML stay plain data', () => {
   expect(inline('Costs **6,000** [1][2] <b>x</b>')).toEqual([
@@ -12,6 +12,20 @@ test('an email keeps its lines and paragraphs', () => {
   const blocks = parse('**Subject:** Hello\n\nDear team,\nThank you.\n\n- One\n- Two\n\n1. First')
   expect(blocks.map(b => b.kind)).toEqual(['p', 'p', 'ul', 'ol'])
   expect(blocks[1]).toMatchObject({ lines: [[{ text: 'Dear team,' }], [{ text: 'Thank you.' }]] })
+})
+
+test('a copied answer has no marks', () => {
+  expect(plainText('## Plan\n**Pro** costs 6,000 [1][2].\n- One [3]')).toBe('Plan\nPro costs 6,000.\n- One')
+})
+
+test('a quote is found with different spacing and with special characters', () => {
+  expect(splitAt('It costs  (PKR) 6,000. Yes', 'costs (PKR) 6,000.')).toEqual(['It ', 'costs  (PKR) 6,000.', ' Yes'])
+  expect(splitAt('Nothing here', 'costs')).toBeNull()
+})
+
+test('quick search needs every word, in any order', () => {
+  expect(matches('Green Valley Superstore Notes', 'notes green')).toBe(true)
+  expect(matches('Green Valley Superstore Notes', 'green mart')).toBe(false)
 })
 
 test('a table loses its separator row', () => {

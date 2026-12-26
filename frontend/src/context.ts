@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { ApiError } from './api'
-import type { TeamId, User } from './types'
+import type { ReadRequest } from './Reader'
+import type { ChatSummary, TeamId, User } from './types'
 
 export type View = 'ask' | 'compare' | 'time' | 'docs' | 'gaps' | 'requests' | 'profile'
 
@@ -17,6 +18,17 @@ export interface Room {
   /** Opens a new request, with the question filled in. */
   askTeam: (question: string, team?: TeamId) => void
   refreshCounts: () => void
+  /** What waits for this team, shown in the menu and on the start page. */
+  counts: { gaps: number; requests: number; conflicts: number }
+  /** Opens a whole document, at the sentence behind an answer. */
+  read: (request: ReadRequest) => void
+  /** Asks a question from anywhere, in the chat that is open. */
+  ask: (question: string) => void
+  chats: ChatSummary[]
+  refreshChats: () => void
+  openChat: (id: number) => void
+  newChat: () => void
+  forgetChat: (id: number) => void
 }
 
 export const RoomContext = createContext<Room | null>(null)

@@ -1,5 +1,6 @@
 """Settings loaded from .env (API keys, model names, storage paths)."""
 
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -17,6 +18,10 @@ class Settings(BaseSettings):
 
     openai_api_key: str
     llm_model: str
+    # How long the model thinks before it answers or reranks: "none", "low", "medium", "high", or empty
+    # for the model's own choice (needed for models without this setting). Low keeps the quality and
+    # saves about a second per question (DECISIONS.md, 2026-12-26).
+    llm_effort: str = "low"
     embedding_model: str = "text-embedding-3-small"
     # Eval LLM judge (eval/judge.py). judge_provider "openai" uses openai_api_key;
     # "openrouter" uses openrouter_api_key and OpenRouter model IDs (e.g. anthropic/claude-sonnet-5.5).
@@ -78,3 +83,8 @@ class Settings(BaseSettings):
 
 
 settings = Settings() # type: ignore
+
+
+def reference_date() -> date:
+    """The assistant's "today": REFERENCE_DATE, or the real date when it is empty."""
+    return date.fromisoformat(settings.reference_date) if settings.reference_date else date.today()

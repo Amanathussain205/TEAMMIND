@@ -1,0 +1,27 @@
+{"id": "FU-01", "team": "sales", "language": "English", "turns": ["How much does Standard cost per shop per month?", "And Pro?"], "facts": [["6,000"]]}
+{"id": "FU-02", "team": "sales", "language": "English", "turns": ["What is the list price of ShelfSense Pro?", "What if they pay for the whole year?"], "facts": [["15%"]]}
+{"id": "FU-03", "team": "sales", "language": "English", "turns": ["How many branches does Al-Noor Mart have?", "Who looks after them?"], "facts": [["Kamran"]]}
+{"id": "FU-04", "team": "sales", "language": "English", "turns": ["Who owns the Al-Noor Mart account?", "Which plan are they on?"], "facts": [["Pro"]]}
+{"id": "FU-05", "team": "sales", "language": "English", "turns": ["What plan does Rehman Electronics use?", "What is the next step there, and by when?"], "facts": [["Ali Raza"], ["November 13"]]}
+{"id": "FU-06", "team": "sales", "language": "English", "turns": ["How many branches does City Care Pharmacy have?", "Are they confirmed as one of the beta shops?"], "facts": [["no", "not"], ["expression of interest", "expressed interest", "interest"]]}
+{"id": "FU-07", "team": "sales", "language": "English", "turns": ["When is the weekly pipeline review?", "What are our two targets for this quarter?"], "facts": [["300"], ["1.2 million", "1,200,000"]]}
+{"id": "FU-08", "team": "sales", "language": "English", "turns": ["How many branches does Al-Noor Mart have?", "When is their renewal due?"], "facts": [["March 2027"]]}
+{"id": "FU-09", "team": "dev", "language": "English", "turns": ["What does P1 mean?", "How fast must it be fixed?"], "facts": [["4 hours", "four hours"]]}
+{"id": "FU-10", "team": "dev", "language": "English", "turns": ["How fast must a P1 be fixed?", "And a P4?"], "facts": [["next sprint"]]}
+{"id": "FU-11", "team": "dev", "language": "English", "turns": ["When does the v4.0 beta begin?", "How many shops take part?"], "facts": [["20", "twenty"]]}
+{"id": "FU-12", "team": "dev", "language": "English", "turns": ["When does the v4.0 beta begin?", "And when is the public launch?"], "facts": [["March 15"]]}
+{"id": "FU-13", "team": "dev", "language": "English", "turns": ["Why was SS-1207 classified as P2?", "When was its hotfix deployed and verified?"], "facts": [["December 4", "Dec 4"], ["11:05"], ["12:30"]]}
+{"id": "FU-14", "team": "dev", "language": "English", "turns": ["Which Project Shield finding is closed?", "Since when?"], "facts": [["January 28"]]}
+{"id": "FU-15", "team": "dev", "language": "English", "turns": ["What blocked SS-1203 at the start of Sprint 24?", "How many story points were planned in that sprint?"], "facts": [["21"]]}
+{"id": "FU-16", "team": "social", "language": "English", "turns": ["How many Instagram posts per week should we publish?", "And on LinkedIn?"], "facts": [["twice", "two", "2"]]}
+{"id": "FU-17", "team": "social", "language": "English", "turns": ["Are emojis allowed on LinkedIn?", "Where can we use them?"], "facts": [["Instagram"], ["TikTok"]]}
+{"id": "FU-18", "team": "social", "language": "English", "turns": ["When does the Dukaan Digital campaign start?", "When does it end?"], "facts": [["April 15"]]}
+{"id": "FU-19", "team": "social", "language": "English", "turns": ["Who writes the copy?", "And who makes the graphics?"], "facts": [["Iqra"]]}
+{"id": "FU-20", "team": "social", "language": "English", "turns": ["What is the Instagram follower target?", "By when?"], "facts": [["June 2027"]]}
+{"id": "FU-21", "team": "sales", "language": "Roman Urdu", "turns": ["Pro plan ki price kya hai?", "aur Standard ki kitni hai?"], "facts": [["2,500"]]}
+{"id": "FU-22", "team": "sales", "language": "Urdu", "turns": ["النور مارٹ کی کتنی برانچیں ہیں؟", "ان کا اکاؤنٹ کون سنبھالتا ہے؟"], "facts": [["Kamran", "کامران"]]}
+{"id": "FU-23", "team": "dev", "language": "Urdu", "turns": ["ورژن 4.0 کب لانچ ہوگا؟", "اور بیٹا میں کتنی دکانیں ہوں گی؟"], "facts": [["20", "۲۰", "بیس"]]}
+{"id": "FU-24", "team": "social", "language": "Roman Urdu", "turns": ["Instagram par hafte mein kitni posts karni hain?", "aur LinkedIn par kitni?"], "facts": [["2", "two", "twice", "do "]]}
+{"id": "FU-25", "team": "sales", "language": "English", "turns": ["How many branches does City Care Pharmacy have?", "What is their annual contract value?"], "facts": [], "unknown": true}
+{"id": "FU-26", "team": "dev", "language": "English", "turns": ["When is the public v4.0 launch?", "What is the lowest discount Sales may give Al-Noor Mart for it?"], "facts": [], "unknown": true}
+{"id": "FU-27", "team": "social", "language": "English", "turns": ["What is the Standard monthly price?", "Which open security findings does Development still have to close?"], "facts": [], "unknown": true}
