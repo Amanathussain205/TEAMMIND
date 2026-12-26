@@ -202,7 +202,7 @@ those come from the documents, with a citation.
    checks as the AI's text, because people make mistakes too. If one file has a problem, nothing is
    saved. This pattern is called **human-in-the-loop**: AI drafts, code checks, a person decides.
 
-Profiles do not affect answers yet. Adding the approved ones to the prompt is the next step.
+How an approved profile reaches an answer is explained in Step 4 of the next section.
 
 ---
 
@@ -316,6 +316,14 @@ ask "as Sales" while logged in as Development.
 scores (0.40–0.78), so a score limit alone cannot tell them apart. The limit catches the clearly
 off-topic ones cheaply, and the AI catches the rest. In the evaluation, every unanswerable
 question was caught.
+
+**The team's own style (added December 26, off by default).** With `PROFILE_IN_PROMPT=true`,
+[app/profiles/prompt.py](../app/profiles/prompt.py) adds the asking team's approved profile to the
+prompt, between the rules and the context. The model itself does not change or learn anything: it
+reads the style points again with every question. This is called **prompt conditioning**. Three
+limits keep it safe: the rules above always win over a style point, the profile is not a source of
+facts, and only the points go in, not their quotes, because a quote can hold a price or a client
+name. A draft profile is never used, and switched off the prompt is exactly the one from before.
 
 The model that writes answers is **GPT-6 Luna** (`LLM_MODEL` in `.env`), called through
 **LangChain**, a Python library that connects prompts, models and databases with a common interface.
@@ -435,6 +443,37 @@ Two design rules make the judge trustworthy:
 Judge calls are spaced out to stay under OpenRouter's limit of 20 requests per minute. A judged
 run takes about 6 minutes and costs about $0.60. `--no-judge` runs only the free word-match checks.
 
+### Do the profiles help? ([eval/compare_profiles.py](../eval/compare_profiles.py))
+
+The exam checks facts, so it cannot see style. This script makes two more checks:
+
+- **Access:** six questions about a team's own confidential data. A style point must never stop a
+  team from getting its own answer, and a client draft must contain nothing confidential.
+- **Style:** 15 writing tasks (5 per team), each answered twice from the same search results: once
+  without the profile, once with it. The only difference is the profile, so any change comes from it.
+
+The style judge works **blind**: it sees "A" and "B", not which one used the profile. AI judges also
+tend to favour one position, so each pair is judged twice with the order swapped, and a win counts
+only if the same answer wins both times. The judge compares against the guides the team wrote, not
+against the profile, because otherwise the profile would be marking itself.
+
+The profile passes if it wins at least 10 of the 15 tasks and loses at most 3, no access question
+goes wrong only because of the profile, and no draft shows a confidential value. The exam above must also stay at 43 of 49
+or better (`python -m eval.run_eval --profile`).
+
+**Round 1 (December 26) did not pass:** 6 wins, 5 losses, 4 ties. The profile helped mostly with fixed
+formats, such as a GitHub issue, and hurt mostly in messages to people, such as WhatsApp. Some
+points were too weak or missing, so they were corrected from the team's documents. **Round 2** has
+15 new tasks: testing again on the tasks we learned from would be like practising with the exam
+paper. The style marks did not change. One access rule did: TM-104 is wrong without the profile too,
+so it cannot show whether the profile does harm.
+
+**Result of round 2: 9 wins, 3 losses, 3 ties,** one win short, so profiles stay switched off. Sales
+gained most (5 wins of 5) and Social least (1 win, 2 losses). TM-104 and TM-157 were also wrong
+only with the profile, but in round 1 both were wrong without it: the AI does not give the same
+answer every time, so one answer per question cannot show the cause. We stopped after two rounds,
+because repeating a test until it passes would prove nothing.
+
 ### Where we stand: from the December baseline to better search
 
 A **baseline** is the "before" measurement that improvements are compared against. Ours is
@@ -510,6 +549,7 @@ they show whether something broke.
 | [test_database.py](../tests/test_database.py)   | Passwords are stored only as hashes; seeding twice changes nothing; a token stops working if the user changes team or is deleted; unknown teams are refused; a stopped database gives a clear error |
 | [test_profiles.py](../tests/test_profiles.py)   | A profile is built only from the team's own open, current text, with no secret codes; points with invented quotes are removed; an approved profile is not overwritten (fake AI, so free) |
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
+| [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
@@ -528,7 +568,7 @@ passed the team check, which `test_rerank.py` proves.
 | [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer, uploads                                                       |
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
 | [app/rag/](../app/rag/)                         | Stage B: `answer_question`, the prompt and the fallback                                  |
-| [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage, extraction, approval                                |
+| [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage, extraction, approval, prompt section                                |
 | `app/agents/`, `app/security/`                  | Empty placeholders for later phases (LangGraph agents, security guards)                  |
 | `baselines/`                                    | Placeholder for the two comparison systems (December)                                    |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |
@@ -562,6 +602,7 @@ shows the empty template.
 | `RETRIEVAL_RERANK`                     | `true` (default): the AI reorders the 20 best hits and keeps 10; `false`: search order  |
 | `RETRIEVAL_HYBRID`                     | `true` (default): keyword + meaning search; `false`: meaning search only               |
 | `RETRIEVAL_PARENT`                     | `document` (default): the AI gets whole documents; `chunk`: the 5 best chunks           |
+| `PROFILE_IN_PROMPT`                    | `true`: the team's approved profile is added to the prompt; `false` (default): answers without it |
 
 ---
 
@@ -579,6 +620,8 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | Ask 5 sample questions per team in the terminal     | `python -m app.rag.chain`                                    |
 | Run the exam with the judge (about $0.60)           | `python -m eval.run_eval`                                    |
 | Run the exam for free (word match only)             | `python -m eval.run_eval --no-judge`                         |
+| Run the exam with the team profiles in the prompt   | `python -m eval.run_eval --profile`                          |
+| Compare answers with and without the profiles       | `python -m eval.compare_profiles`                            |
 | Re-mark saved answers with the judge                | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 
 ---
@@ -589,7 +632,7 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | When            | What                                    | In plain words                                                                                                                |
 | ----------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Dec             | Comparison systems                      | A plain AI with no documents, and a simple version with all teams in one box. The thesis shows TeamMind beats both            |
-| Dec             | Team profiles                           | An AI-written one-page summary of how each team works and writes, checked by your teammates                                   |
+| Dec             | Team profiles                           | Built, reviewed and approved Dec 25; can go into the prompt since Dec 26, switched on once the evaluation shows it helps       |
 | Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
 | Late Dec – Jan | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, with chat memory (PostgreSQL) |
 | Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |

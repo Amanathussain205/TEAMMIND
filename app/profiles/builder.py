@@ -18,17 +18,10 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from app.core.config import settings
 from app.ingestion.loaders import REPO_ROOT, load_corpus
-from app.profiles.store import KeyTerm, Point, StoredProfile, TeamProfile, load_profile, save_profile
+from app.profiles.store import SECTIONS, KeyTerm, Point, StoredProfile, TeamProfile, load_profile, save_profile
 
 REVIEW_DIR = REPO_ROOT / "docs" / "profiles"
 TEAM_NAMES = {"dev": "Development", "sales": "Sales", "social": "Social Media"}
-SECTIONS = {
-    "tone": "Tone",
-    "key_terms": "Key terms",
-    "preferences": "Preferences",
-    "answer_format": "Answer format",
-    "avoid": "Avoid",
-}
 MIN_QUOTE_WORDS = 3
 SECRET_CODE = re.compile(r"NL-[A-Z]+-[A-Z0-9]{6}")
 

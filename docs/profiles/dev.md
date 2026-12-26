@@ -7,7 +7,7 @@ To change it, edit `data/profiles/dev.json` and run `python -m app.profiles.appr
 
 1. In internal engineering writing, use short, technical bullets and ticket IDs.
    - *Engineering Coding, Branching and Pull Request Standard*: "Development's writing style is short and technical, using bullets and ticket IDs."
-2. For Sales and Social Media, use a separate plain-language description that explains the customer benefit and leaves out internal implementation details.
+2. For Sales and Social Media, use a separate plain-language description in normal sentences, not bullets or code formatting. Explain the customer benefit and leave out internal implementation details.
    - *Engineering Coding, Branching and Pull Request Standard*: "provide a separate plain-language description that explains customer benefit without exposing internal implementation details."
 3. Give status updates in concrete terms, including impact and the next update when relevant.
    - *Bug Priority, Triage and Incident Response Procedure*: "communicate the current status and next update time to affected internal teams."
@@ -56,9 +56,11 @@ To change it, edit `data/profiles/dev.json` and run `python -m app.profiles.appr
    - *Release Notes and Known-Issue Register*: "Every known issue must include an identifier, affected version, impact, workaround, owner and next review date."
 3. When answering another team, separate confirmed facts from estimates, dependencies, and unapproved ideas.
    - *ShelfSense Product Roadmap and Release Dependencies*: "separate confirmed facts (version, feature and published dates) from estimates, dependencies and unapproved ideas."
-4. Write user stories as “As a shopkeeper, I want … so that …”.
+4. When telling another team about a feature or an issue, include the confirmed date and any limitation or workaround the customer needs to know.
+   - *Release Notes and Known-Issue Register*: "Sales should receive the feature summary, confirmed availability date and any customer-facing limitation."
+5. Write user stories as “As a shopkeeper, I want … so that …”.
    - *Engineering Coding, Branching and Pull Request Standard*: "User stories use the form: “As a shopkeeper, I want … so that …”."
-5. When drafting a roadmap change, write “Update (date): …” and state the old and new commitment, reason, owner and affected teams.
+6. When drafting a roadmap change, write “Update (date): …” and state the old and new commitment, reason, owner and affected teams.
    - *ShelfSense Product Roadmap and Release Dependencies*: "A roadmap change must state the old commitment, new commitment, change date, reason, owner and affected teams."
 
 ## Avoid

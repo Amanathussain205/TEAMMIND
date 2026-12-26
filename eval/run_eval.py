@@ -9,6 +9,7 @@ Run from the project root:
     python -m eval.run_eval                       # RAG + LLM judge (default)
     python -m eval.run_eval --no-judge            # RAG + plain-code checks only (free)
     python -m eval.run_eval --no-hard             # v0.1 sample only (36 questions)
+    python -m eval.run_eval --profile             # with the approved team profiles in the prompt
     python -m eval.run_eval --final               # judge with FINAL_JUDGE_MODEL (thesis results)
     python -m eval.run_eval --regrade eval/results/eval_2026-11-26_1528.json
                                                   # re-grade saved answers with the judge, no RAG calls
@@ -44,6 +45,7 @@ from app.ingestion.loaders import REPO_ROOT, load_corpus
 from app.ingestion.splitter import split_documents
 from langchain_core.documents import Document
 
+from app.profiles.store import load_approved
 from app.rag.chain import SCORE_THRESHOLD, TOP_DOCS, TOP_K, answer_question, format_context, format_date, reference_date
 from app.retrieval.retriever import SHARED, TEAMS, assemble_document
 from eval.judge import judge_correctness, judge_faithfulness, judge_model_name
@@ -250,17 +252,25 @@ def summarize(records: list[dict]) -> dict:
     }
 
 
-def run_rag(questions: list[dict], allowed, chunks, use_judge: bool, final: bool = False) -> list[dict]:
+def require_profiles() -> None:
+    """Stop before a run "with profiles" that would silently answer without them."""
+    missing = [team for team in sorted(TEAMS) if load_approved(team) is None]
+    if missing:
+        raise SystemExit(f"No approved profile for: {', '.join(missing)}. Run python -m app.profiles.approve first.")
+
+
+def run_rag(questions: list[dict], allowed, chunks, use_judge: bool, final: bool = False,
+            use_profile: bool = False) -> list[dict]:
     print(f"Running {len(questions)} questions (judge: {judge_model_name(final) if use_judge else 'off'})...")
     records = []
     for i, row in enumerate(questions, start=1):
-        result = answer_question(row["question"], row["asker_team"])
+        result = answer_question(row["question"], row["asker_team"], use_profile=use_profile)
         sources = [s.model_dump() for s in result.sources]
         record = {
             "id": row["id"], "asker_team": row["asker_team"], "target": row["target_collection"],
             "type": row["type"], "question": row["question"], "gold_answer": row["gold_answer"],
             "answer": result.answer, "answered": result.answered, "fallback_reason": result.fallback_reason,
-            "top_score": result.top_score, "sources": sources,
+            "top_score": result.top_score, "profile_used": result.profile_used, "sources": sources,
             **score(row, result.answer, result.answered, sources, allowed, chunks, use_judge, final),
         }
         records.append(record)
@@ -299,7 +309,11 @@ def main() -> None:
     parser.add_argument("--no-judge", action="store_true", help="skip the LLM judge (plain-code checks only)")
     parser.add_argument("--regrade", type=Path, help="re-grade a saved results file with the judge")
     parser.add_argument("--final", action="store_true", help="use FINAL_JUDGE_MODEL (results for the thesis)")
+    parser.add_argument("--profile", action=argparse.BooleanOptionalAction, default=settings.profile_in_prompt,
+                        help="put the approved team profiles in the prompt (default: PROFILE_IN_PROMPT)")
     args = parser.parse_args()
+    if args.profile and not args.regrade:
+        require_profiles()
 
     with EVAL_FILE.open(encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
@@ -313,10 +327,11 @@ def main() -> None:
         out_file = RESULTS_DIR / f"{source_file.stem}_regraded_{judge_slug(args.final)}.json"
     else:
         questions = select_questions(rows, args.in_scope, args.cross, hard=not args.no_hard)
-        records = run_rag(questions, allowed, chunks, use_judge, args.final)
+        records = run_rag(questions, allowed, chunks, use_judge, args.final, args.profile)
         config = {"llm_model": settings.llm_model, "embedding_model": settings.embedding_model,
                   "retrieval_parent": settings.retrieval_parent, "retrieval_hybrid": settings.retrieval_hybrid,
                   "retrieval_rerank": settings.retrieval_rerank,
+                  "profile_in_prompt": args.profile,
                   "top_k": TOP_DOCS if settings.retrieval_parent == "document" else TOP_K,
                   "score_threshold": SCORE_THRESHOLD, "dataset": EVAL_FILE.name,
                   "reference_date": reference_date().isoformat(),

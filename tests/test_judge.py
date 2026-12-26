@@ -119,7 +119,7 @@ def test_reference_date_reaches_the_prompt(monkeypatch):
     assert reference_date() == date(2027, 3, 3)
     assert format_date(reference_date()) == "Wednesday, March 3, 2027"
     text = PROMPT.format(team_name="Sales", today=format_date(reference_date()),
-                         no_answer="n/a", context="[1]\nx", question="q")
+                         no_answer="n/a", style="", context="[1]\nx", question="q")
     assert "Today's date is Wednesday, March 3, 2027." in text
 
     monkeypatch.setattr(settings, "reference_date", "")

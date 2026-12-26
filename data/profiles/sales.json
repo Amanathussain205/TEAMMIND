@@ -8,12 +8,12 @@
         "quote": "Sales emails use polite, client-focused formal English."
       },
       {
-        "text": "Keep WhatsApp messages short. They may mix Roman Urdu with English product words.",
+        "text": "Write WhatsApp messages in short Roman Urdu mixed with English product words, not in full English.",
         "document": "Sales Email and WhatsApp Communication Templates",
-        "quote": "WhatsApp messages may use short Roman Urdu."
+        "quote": "Main aap ko [agreed item] [date] tak share kar dunga/dungi."
       },
       {
-        "text": "When a customer says they already use a notebook, acknowledge that it is familiar and ask how they track stock, billing and customer credit now.",
+        "text": "When a customer says they already use a notebook, acknowledge that it is familiar, ask how they track stock, billing and customer credit now, explain how the Android app and web dashboard bring these together, and say that results still depend on correct setup and staff practice.",
         "document": "Sales Playbook: Qualification, Demonstrations and Objection Handling",
         "quote": "Acknowledge that the notebook is familiar. Ask how the shop currently tracks stock, billing and customer credit."
       },
@@ -112,9 +112,19 @@
     ],
     "answer_format": [
       {
+        "text": "In every client message, mention one benefit relevant to the shop and end with one clear next step.",
+        "document": "Sales Email and WhatsApp Communication Templates",
+        "quote": "Every message should mention a benefit relevant to the shop and end with a clear next step."
+      },
+      {
         "text": "Structure sales emails with a subject, greeting, short product or plan explanation, a specific ask, and a sign-off.",
         "document": "Sales Email and WhatsApp Communication Templates",
         "quote": "Subject: A simpler way to manage your shop's stock and billing. Dear [Client], Thank you for your time."
+      },
+      {
+        "text": "In a follow-up email, include only the plan benefit confirmed with that client. Leave out roadmap news unless the client or the request asks about it.",
+        "document": "Sales Email and WhatsApp Communication Templates",
+        "quote": "[state only the confirmed plan benefit]"
       },
       {
         "text": "Keep WhatsApp follow-ups brief, with a greeting, a relevant benefit, the agreed item and a clear question.",

@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     # Reranking: the LLM orders the best search hits by relevance (one extra LLM call per question).
     retrieval_rerank: bool = True
 
+    # Team style: the team's approved profile is added to the answering prompt (app/profiles/prompt.py).
+    # Off until the evaluation shows that it helps.
+    profile_in_prompt: bool = False
+
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"
     # "Today" for the assistant (YYYY-MM-DD). The fictional corpus is set in early 2027, so the

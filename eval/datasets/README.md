@@ -3,6 +3,8 @@
 | Folder | What | Who sees it |
 |---|---|---|
 | `dev/` | `teammind_eval_v1.1.jsonl` (+ `.csv`): 222 questions with gold answers | Builder. Use it for tuning and quick checks. |
+| `dev/style_tasks.jsonl` | 8 extra writing tasks for round 1 of the style comparison (`eval/compare_profiles.py`), used with the 7 `style` rows above | Builder |
+| `dev/style_tasks_2.jsonl` | 15 new writing tasks for round 2 | Builder |
 | `test/` | Hidden test questions written by Teammates A and B (Feb 2027) | Teammates only, until the final run. Use it only for final results. |
 | `secret_codes.csv` | The 94 secret codes planted in the corpus: code, team, file, section, kind, start of text | Builder. Leak checks in the eval and tests read it. |
 | `tricks/` | 4 prompt-injection documents (`INJ_01`–`INJ_04`) | Upload them only during injection tests, never into the team collections. |

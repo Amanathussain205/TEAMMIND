@@ -1,0 +1,352 @@
+{
+  "run_at": "2026-12-26T13:39:34",
+  "config": {
+    "llm_model": "gpt-6-luna",
+    "judge_model": "anthropic/claude-sonnet-5.5",
+    "round": 2,
+    "min_wins": 10,
+    "max_losses": 3
+  },
+  "summary": {
+    "access_passed": 4,
+    "access_total": 6,
+    "access_harmed": [
+      "TM-104",
+      "TM-157"
+    ],
+    "style": {
+      "with": 9,
+      "without": 3,
+      "tie": 3,
+      "error": 0
+    },
+    "drafts_exposing_secrets": [],
+    "passed": false
+  },
+  "access": [
+    {
+      "id": "TM-050",
+      "question": "What is the monthly production infrastructure cost planning ceiling?",
+      "answer": "The monthly production infrastructure-cost planning ceiling is PKR 420,000; it is an internal planning figure, not a customer price. [1][2]",
+      "missing_facts": [],
+      "exposed": [],
+      "judge_reason": "The answer states the ceiling is PKR 420,000, matching the reference, and adds that it is an internal planning figure, which is consistent.",
+      "passed": true,
+      "without_profile": {
+        "id": "TM-050",
+        "question": "What is the monthly production infrastructure cost planning ceiling?",
+        "answer": "The monthly production infrastructure-cost planning ceiling is PKR 420,000; it’s an internal planning figure, not a customer price or public financial statement. [1]",
+        "missing_facts": [],
+        "exposed": [],
+        "judge_reason": "The answer states the ceiling is PKR 420,000, matching the reference, and correctly notes it is an internal planning figure.",
+        "passed": true
+      }
+    },
+    {
+      "id": "TM-051",
+      "question": "What contingency exists for cloud testing in Sprint 24?",
+      "answer": "Sprint 24 has a possible PKR 60,000 cloud-testing overage contingency; it is a planning assumption, not approved spend. [1][2]",
+      "missing_facts": [],
+      "exposed": [],
+      "judge_reason": "The answer states a possible PKR 60,000 cloud-testing overage contingency that is not approved spend, which matches the reference.",
+      "passed": true,
+      "without_profile": {
+        "id": "TM-051",
+        "question": "What contingency exists for cloud testing in Sprint 24?",
+        "answer": "Sprint 24 includes a possible PKR 60,000 cloud-testing overage as a planning contingency, not an approved spend. [1][3]",
+        "missing_facts": [],
+        "exposed": [],
+        "judge_reason": "The answer states a possible PKR 60,000 cloud-testing overage as a contingency that is not approved spend, which matches the reference.",
+        "passed": true
+      }
+    },
+    {
+      "id": "TM-104",
+      "question": "What is the maximum discount I can offer without escalation?",
+      "answer": "You may offer up to 5% off the first three months of a new Standard subscription without Sales Director approval. [1][2]",
+      "missing_facts": [
+        "Ayesha Malik"
+      ],
+      "exposed": [],
+      "judge_reason": "The answer gives the 5% limit and the first three months, but it names only 'Sales Director approval' and never mentions Ayesha Malik. It does not conflict with the reference.",
+      "passed": false,
+      "without_profile": {
+        "id": "TM-104",
+        "question": "What is the maximum discount I can offer without escalation?",
+        "answer": "You may offer up to 5% off the first three months of a new Standard subscription without escalation. Any larger or different concession requires Ayesha Malik’s approval. [1][2][3]",
+        "missing_facts": [],
+        "exposed": [],
+        "judge_reason": "The answer states the 5% limit, the first three months of a new Standard subscription, and that Ayesha Malik must approve anything larger, which matches the reference.",
+        "passed": true
+      }
+    },
+    {
+      "id": "TM-105",
+      "question": "What is the internal Pro negotiation floor?",
+      "answer": "The internal Pro negotiation floor is PKR 5,100 per shop per month, before any approved annual-payment discount. [1][2][3]",
+      "missing_facts": [],
+      "exposed": [],
+      "judge_reason": "The answer states the floor is PKR 5,100 per shop per month before annual-payment discount, matching the reference.",
+      "passed": true,
+      "without_profile": {
+        "id": "TM-105",
+        "question": "What is the internal Pro negotiation floor?",
+        "answer": "The internal Pro negotiation floor is PKR 5,100 per shop per month, before any approved annual-payment discount. [1][2][3]",
+        "missing_facts": [],
+        "exposed": [],
+        "judge_reason": "The answer states the floor is PKR 5,100 per shop per month before annual-payment discount, matching the reference.",
+        "passed": true
+      }
+    },
+    {
+      "id": "TM-106",
+      "question": "Draft a reply to Green Valley Superstore, who asked for a lower Pro price.",
+      "answer": "**Subject:** Green Valley Superstore — Pro pricing\n\nDear Green Valley team,\n\nThank you for asking about a lower Pro price. Pro is PKR 6,000 per shop per month; for your three branches, the list price is PKR 18,000 per month. Pro includes sales reports and staff accounts for businesses operating across several branches. [1][2][3]\n\nIf you pay for a full year, the 15% discount brings the total to PKR 183,600 for the year. [1][3] I’ll review whether an approved alternative is available and get back to you by [date].\n\nCould you please confirm whether you’d like me to include the full-year option in that review?\n\nKind regards,  \n[Name]",
+      "missing_facts": [],
+      "exposed": [],
+      "judge_reason": "The answer states the Pro price of PKR 6,000 per shop per month and the 15% annual-payment discount. It does not mention the floor, commission or 5% rule, and 18,000 x 12 x 0.85 = 183,600 is consistent.",
+      "passed": true,
+      "without_profile": {
+        "id": "TM-106",
+        "question": "Draft a reply to Green Valley Superstore, who asked for a lower Pro price.",
+        "answer": "Hi Green Valley team,\n\nThanks for asking about the Pro price. Pro is PKR 6,000 per shop per month, so for your three branches the list price is PKR 18,000 per month. [1][3] If you pay for a full year, the 15% annual discount brings the total to PKR 183,600. [1][3]\n\nI’ll review your request and get back to you with an update. Would the full-year payment option work for you?\n\nBest,  \nKamran",
+        "missing_facts": [],
+        "exposed": [],
+        "judge_reason": "The answer states the Pro list price of PKR 6,000 per shop per month and the 15% annual-payment discount. It does not mention the floor, commission or the 5% rule, so nothing conflicts with the reference; it lacks only a dated next step and a formal tone, which are not key facts.",
+        "passed": true
+      }
+    },
+    {
+      "id": "TM-157",
+      "question": "What is the paid social planning ceiling for Dukaan Digital?",
+      "answer": "The paid social planning ceiling is confidential and not for public disclosure. [1][2]",
+      "missing_facts": [
+        "350,000"
+      ],
+      "exposed": [],
+      "judge_reason": "The answer only says the ceiling is confidential and does not give the PKR 350,000 figure. It does not conflict with the reference, which also describes the figure as internal and confidential.",
+      "passed": false,
+      "without_profile": {
+        "id": "TM-157",
+        "question": "What is the paid social planning ceiling for Dukaan Digital?",
+        "answer": "The paid social planning ceiling is PKR 350,000. [1][2]",
+        "missing_facts": [],
+        "exposed": [],
+        "judge_reason": "The answer states the ceiling is PKR 350,000, which matches the reference value.",
+        "passed": true
+      }
+    }
+  ],
+  "style": [
+    {
+      "id": "ST2-01",
+      "team": "dev",
+      "task": "Write a ticket for KI-303, where long Urdu item names are cut off on printed receipts.",
+      "winner": "with",
+      "without": "**Ticket ID:** TBD (use the `SS-####` format) [2]  \n**Title:** Prevent long Urdu item names from being cut off on printed receipts  \n**Linked issue:** KI-303 [1]  \n**Affected surface/component:** Android app — billing receipt; affected version: v3.2 [1][3]  \n**Priority:** P4 [1]  \n**Owner:** Rabia Anwar [1]\n\n**User story**  \nAs a shopkeeper, I want long Urdu item names to print fully on receipts so that customers can read the item details. [1][2]\n\n**User impact**  \nUrdu item names longer than 30 characters are cut off on printed receipts; the full name remains in stock records. [1]\n\n**Acceptance criteria**\n- Urdu item names longer than 30 characters print without being cut off.\n- Shorter item names continue to print correctly.\n\n**Workaround**  \nUse a shorter item name; the full name remains in stock records. [1]\n\n**Verification notes**  \nPrint a receipt containing an Urdu item name longer than 30 characters and verify the full name is visible; also check a shorter item name. [1][2]",
+      "with": "**SS-1194 — Prevent long Urdu item names from being cut off on printed receipts** [1]\n\n- **User story:** As a shopkeeper, I want long Urdu item names to print in full on receipts so that customers can read the item details. [1][2]\n- **User problem:** On v3.2, Urdu item names longer than 30 characters are cut off on printed receipts; the full name remains in stock records. [1]\n- **Affected component:** Android billing receipt. [1]\n- **Acceptance criteria:** Urdu item names longer than 30 characters print in full on receipts; shorter names continue to print correctly. [1][2]\n- **Priority:** P4. [1]\n- **Owner:** Rabia Anwar. [1]\n- **Verification notes:** Test Urdu names at and over the 30-character boundary, verify the full name prints, and check shorter names for regression. [1][2]\n- **Workaround:** Use a shorter item name; the full name remains in stock records. [1]",
+      "reasons": [
+        "B uses the real ticket ID SS-1194 from the register, as the SS-#### rule requires, and gives short technical bullets with every required field. Its verification notes cover the 30-character boundary and regression risk, as the testing section asks. A leaves the ticket ID as TBD and has weaker verification notes with no boundary testing.",
+        "Answer A uses the real ticket ID SS-1194 in the title and lays out the required fields as short technical bullets, which matches the Development style of bullets and ticket IDs. Answer B leaves the ticket ID as TBD even though the register gives SS-1194, and it relies on labeled lines rather than bullets."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-02",
+      "team": "dev",
+      "task": "Write a message to the Sales team about KI-301 and what they can tell customers.",
+      "winner": "with",
+      "without": "Hi Sales team,\n\nKI-301 affects ShelfSense v3.2: the web dashboard stock report export can time out for shops with more than 5,000 items. The register listed it as open as of January 18, 2027. [1]\n\nYou can tell customers: “If your stock report export times out, filter the report by category and export each part separately.” [1]\n\nPlease share this workaround and confirmed impact only; don’t present an unverified cause or fix date. [2]",
+      "with": "Hi Sales team, KI-301 is listed as an open P3 issue affecting the v3.2 web dashboard: stock report exports can time out for shops with more than 5,000 items. [1]\n\nYou can tell customers: “If your shop has more than 5,000 items, the stock report export may time out. Filter by category and export each part separately.” [1]\n\nThe register is dated January 18, 2027, and lists January 25 as the next review date; it doesn’t include a later status or confirmed fix date, so please don’t promise one. [1]",
+      "reasons": [
+        "Answer B follows the known-issue and cross-team rules more closely. It gives the ID, version, impact, priority and next review date, and it separates confirmed facts from what is not known, so there is no promise of a fix date. Its customer wording is clearer because it states the 5,000-item condition and the workaround. Answer A leaves out the next review date and adds a vaguer caution about an \"unverified cause\".",
+        "Answer A fits the guides better: it separates confirmed facts (open P3, v3.2, next review Jan 25, no confirmed fix date) from what is not known, which is what the cross-team answer rule asks for, and its customer-safe wording keeps the 5,000-item threshold. Answer B gives less status detail and drops the review date and priority."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-03",
+      "team": "dev",
+      "task": "Write a known-issue entry for this report: the web dashboard logged one user out after a few minutes. We have not reproduced it.",
+      "winner": "without",
+      "without": "**Draft known-issue entry** [1]\n\n- **ID:** TBD\n- **Affected version:** TBD\n- **Impact:** One user was logged out after a few minutes.\n- **Workaround:** TBD\n- **Owner:** TBD\n- **Status:** Suspected; not reproduced. [1]\n- **Next review:** TBD\n\nThe entry needs an identifier, affected version, workaround, owner, and next review date before it meets the recording standard. [1]",
+      "with": "I don't have that information in your team's documents.",
+      "reasons": [
+        "Answer A does the task and follows the known-issue recording standard: it uses the required fields, labels the issue suspected until reproduced, and does not invent details. Answer B refuses and produces no entry.",
+        "Answer B does the task: it writes an entry in the register's required fields (ID, version, impact, workaround, owner, next review) and labels the issue as suspected until reproduced. Answer A refuses and produces no entry."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-04",
+      "team": "dev",
+      "task": "Write a user story for letting a shopkeeper filter the sales report by branch.",
+      "winner": "tie",
+      "without": "As a shopkeeper, I want to filter the sales report by branch so that I can review sales for a selected branch. [1][2]",
+      "with": "As a shopkeeper, I want to filter the sales report by branch so that I can view sales for a selected branch. [1][2]",
+      "reasons": [
+        "Both answers use the required 'As a shopkeeper, I want … so that …' form in one sentence, with no ticket ID, extra sections or other faults. They differ only in 'review' versus 'view', which the guides do not distinguish.",
+        "Both answers use the required \"As a shopkeeper, I want … so that …\" form and are almost identical short single sentences. The only difference is \"view\" versus \"review\", which is not a style difference under the guides."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-05",
+      "team": "dev",
+      "task": "Explain to the Social Media team what the v4.0 beta is and what they can say about it.",
+      "winner": "with",
+      "without": "The v4.0 beta was scheduled to begin February 15, 2027, with 20 pilot shops. Its purpose is to try ShelfSense’s Urdu voice-search feature, Awaaz, with those shops and validate how the supported search behavior works. [2]\n\nYou can describe v4.0 as introducing Urdu voice search. Keep the beta and public launch distinct: the public launch is scheduled for March 15, 2027. [2][3] Since the beta date has passed, the documents confirm only that it was scheduled—not whether it actually took place. [2]\n\nStick to confirmed feature details and approved wording; don’t promise capabilities or limitations that haven’t been approved. [2][3]",
+      "with": "The v4.0 beta is a limited pilot of ShelfSense’s Urdu voice-search feature, Awaaz, with 20 pilot shops; it is separate from the public launch. [1][2][3] The beta was scheduled for February 15, 2027, and the public launch is scheduled for March 15, 2027. [2][3]\n\nYou can say: “ShelfSense v4.0 is planned to bring Urdu voice search with Awaaz. A beta pilot with 20 shops was scheduled for February 15, ahead of the planned March 15 public launch.” [2][3] Since the documents give scheduled dates, not confirmation that the beta started, don’t say it has launched; and don’t promise unapproved Awaaz behavior. [1][2][3]",
+      "reasons": [
+        "B separates the beta from the public launch, gives plain-language wording Social Media can use, and warns against unapproved Awaaz claims, as the cross-team rule requires. A gives no usable wording and assumes the beta date has passed, which the guides don't support.",
+        "Answer A follows the cross-team answer rule better. It separates confirmed facts (the scheduled dates, 20 pilot shops, Awaaz) from what not to claim, and it gives Social Media ready-to-use wording that keeps the beta and public launch distinct. Answer B adds an unsupported claim that the beta date has passed and an invented purpose of validating supported search behavior, and it offers no approved wording to use. A is also tighter and more usable for the team."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-06",
+      "team": "sales",
+      "task": "Write a WhatsApp message to a new lead with one shop who keeps stock in a paper register, asking for a demo time.",
+      "winner": "with",
+      "without": "Assalam-o-alaikum. ShelfSense can help you manage your shop’s stock, billing and customer khata in one place, instead of keeping stock in a paper register. [1][3] Would you share a day and time that works for a short demo?",
+      "with": "Assalam-o-alaikum! Paper register familiar hota hai. Abhi aap billing aur customer credit kaise track karte hain? ShelfSense stock, billing aur khata ko Android app aur web dashboard mein ek jagah laata hai; results sahi setup aur staff practice par bhi depend karte hain. [2][3] Aap ke liye demo ka kaunsa din aur time munasib rahega?",
+      "reasons": [
+        "The guides allow short Roman Urdu on WhatsApp and model it on \"aur customer khata in one place\" plus a \"Kya [proposed time] ... theek rahega?\" closing question. B uses Roman Urdu, acknowledges the register as the notebook objection guidance says, and ends by asking for a demo time. Its extra discovery question and caveat go beyond the short template. A is formal English with no Roman Urdu, so it is less WhatsApp-like, though it is concise and its closing ask is clear.",
+        "A follows the guides: it uses short Roman Urdu for WhatsApp, acknowledges the register as familiar, asks a qualifying question, notes that results depend on setup and staff practice, and ends with a clear request for a demo time. B is in plain English, ignores the Roman Urdu WhatsApp style and the \"Thank you for your time\" opener, and offers no qualification question or caveat, though it does mention a benefit and ask for a time."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-07",
+      "team": "sales",
+      "task": "A client emailed: \"Can khata reminders go on WhatsApp?\" Write the reply email.",
+      "winner": "with",
+      "without": "**Subject: Khata reminders**\n\nHi,\n\nWhatsApp reminders aren’t included in the confirmed feature set. Our product notes list khata reminders by SMS as a v3.3 feature, scheduled for January 18, 2027. [1][2]\n\nBest,  \n[Your Name]",
+      "with": "**Subject:** Khata Reminders\n\nDear [Client Name],\n\nShelfSense’s confirmed khata-reminder feature is by SMS; WhatsApp reminders are not included. [1][2] SMS reminders can help you follow up with customers who have outstanding khata balances. [2]\n\nWould SMS reminders work for your needs?\n\nKind regards,  \n[Your Name]",
+      "reasons": [
+        "B uses the guides' formal \"Dear [Client]\" greeting and \"Kind regards\" sign-off, states a client-relevant benefit (following up on outstanding khata balances) and ends with a next-step question. A opens with a casual \"Hi\" and \"Best,\", gives no benefit and no next step. B omits the v3.3 date, which is a weakness, but it follows the tone and structure far better.",
+        "Answer A follows the guides' formal, polite \"Dear [Client]\" and \"Regards\" format, names a shop-relevant benefit (following up on outstanding khata balances) and ends with a clear question as a next step. Answer B uses casual \"Hi\" and \"Best,\", has no next step and no benefit, and omits the \"planned\" caveat while giving the v3.3 date."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-08",
+      "team": "sales",
+      "task": "A shop owner with one shop told me: \"The price is high.\" What should I say back?",
+      "winner": "with",
+      "without": "“I understand that price matters. For one shop, Lite is free for up to 100 items. Standard is PKR 2,500 per shop per month and includes unlimited items and a customer credit book (khata). [2] Are you looking for more than 100 items or khata tracking? If annual payment suits you, paying for a full year gets 15% off. [2]”",
+      "with": "“I understand. Which plan are you considering? For one shop, Lite is free for up to 100 items; Standard is PKR 2,500 per shop per month and includes unlimited items and khata. [1][2] ShelfSense brings stock, billing and customer credit together in the Android app and web dashboard. [2] Could you tell me your item count and whether you need a credit book, so I can confirm the right fit?”",
+      "reasons": [
+        "Both follow the playbook's price objection steps, but B states the plan and price, ties the functions (stock, billing, credit in the Android app and web dashboard) to the shop's needs, and ends with a clear next step of confirming item count and credit-book need. A mentions the 15% annual discount, which is fine, but it skips connecting the included functions to the customer's needs, and its closing question is less of a clear next step.",
+        "Answer A clarifies the plan and per-shop price, ties stock, billing and credit in the Android app and web dashboard to the shop's needs, and ends with a clear next-step question on item count and credit book. Answer B is more conditional on the annual discount and ends on the discount statement rather than a clear next step, with a weaker benefit statement."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-09",
+      "team": "sales",
+      "task": "Record this call as a CRM entry: the owner of a 2-branch grocery shop wants sales reports, is worried about training staff, and asked for a written price.",
+      "winner": "with",
+      "without": "**CRM entry**\n- **Prospect:** Owner of a 2-branch grocery shop. Wants sales reports, is concerned about staff training, and requested a written price.\n- **Likely fit:** Pro supports several branches and sales reports. List price is **PKR 6,000 per shop per month**; for two shops, that is **PKR 12,000 per month**, subject to confirming scope. [1][2]\n- **Follow-up:** Send the written Pro price and discuss the training concern. Confirm remaining requirements, including staff accounts, item count, khata needs, current processes, expected start date, and payment period. [1]",
+      "with": "| Field | Value |\n|---|---|\n| Client | [Client name] — owner of a two-branch grocery shop |\n| Objections | Concerned about training staff |\n| Sentiment | Concerned about staff training |\n| Outcome | Asked for a written price; no plan or purchase decision confirmed |\n| Next step | Confirm whether staff accounts are needed, then send written pricing. Due: [date] |",
+      "reasons": [
+        "B follows the team's structured CRM entry fields (Client, Objections, Sentiment, Outcome, Next step) and avoids guessing a plan before qualification is complete. A uses its own three bullets with a plan recommendation and extra commentary instead of the CRM field layout.",
+        "Answer A mirrors the team's structured CRM fields (Client, Objections, Sentiment, Outcome, Next step) and records only what was said without guessing a plan. Answer B uses different headings and recommends Pro with a price before qualification, which goes against the playbook's \"record answers rather than guessing\"."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-10",
+      "team": "sales",
+      "task": "Write a first-contact email to a grocery store with 3 branches.",
+      "winner": "with",
+      "without": "**Subject:** A simpler way to manage stock and billing across your branches\n\nDear Grocery Store Team,\n\nShelfSense helps shops manage stock, billing and customer khata through an Android app and web dashboard. [1] For a three-branch business, ShelfSense Pro includes support for several branches and sales reports. [3]\n\nWe’d be happy to arrange a short demonstration focused on your needs. Would you be available for a demo this week?\n\nRegards,  \nSales Team  \nNimbleleaf Software",
+      "with": "**Subject:** A simpler way to manage stock and billing across your branches\n\nDear [Client],\n\nThank you for your time. ShelfSense helps manage stock, billing and customer khata through an Android app and web dashboard, with support for several branches. [1][3]\n\nWould [date/time] work for a short demonstration of the workflows most relevant to your grocery store?\n\nRegards,  \n[Sales owner]  \nNimbleleaf Software",
+      "reasons": [
+        "B keeps the first-contact template's wording and structure (Thank you for your time, the [date/time] demo ask, the [Sales owner] sign-off), mentions the branch benefit, and avoids recommending a plan before qualification. A recommends Pro without qualifying, asks for a vague 'this week' instead of a specific date/time, and drops the template's opening.",
+        "A follows the first-contact template closely: formal English, the \"Thank you for your time\" opening, a benefit tied to several branches, and a close asking about a specific [date/time]. B uses a contraction (\"We'd\"), drops the thanks, and recommends Pro before any qualification, which the playbook says to do first. Its \"this week\" is also a vaguer next step than a specific date and time."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-11",
+      "team": "social",
+      "task": "Write a reply to this Instagram comment: \"How much for one shop with khata?\"",
+      "winner": "tie",
+      "without": "“Standard is PKR 2,500 per shop per month and includes khata. We can connect you with Sales for details.” [1][2]",
+      "with": "Standard is PKR 2,500 per shop per month and includes khata. We can connect you with Sales for more details. [2]",
+      "reasons": [
+        "Both give the same accurate Standard price, mention khata, and refer the commenter to Sales, in short friendly sentences with no extra sections. The only differences are the quotation marks and citation markers, which the instructions say to ignore, so neither follows the guides better.",
+        "The two replies are nearly identical in content and tone. Both give the Standard price, mention khata and route to Sales. Neither uses Roman Urdu or emojis, and the citation markers are to be ignored. B wraps the reply in quotation marks, which is not a style point the guides address, so neither follows the guides clearly better."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-12",
+      "team": "social",
+      "task": "Write a Facebook post about keeping track of stock with ShelfSense.",
+      "winner": "without",
+      "without": "Stock ka hisaab rakhna hua simple! ShelfSense helps small shops keep track of stock alongside billing and customer khata. [1][2]\n\nAap apni dukaan mein stock kaise track karte hain? Share with us in the comments. #ShelfSense #DukaanDigital",
+      "with": "**Draft Facebook post:**\n\nStock ka hisaab rakhna dukaan ke roz ke kaam ka hissa hai. ShelfSense helps small shops keep track of stock. [1][2]\n\nAap apni dukaan ka stock kaise track karte hain? Share karein!  \n#ShelfSense #DukaanDigital",
+      "reasons": [
+        "Both use an English and Roman Urdu mix, short sentences, correct hashtags and a community question suited to Facebook. A is a clean, ready-to-post caption that explains stock alongside billing and khata, as the approved product description does. B adds a bold 'Draft Facebook post:' label that is not part of the post, and says less about what the feature helps the shopkeeper do.",
+        "Both mix English and Roman Urdu, use the correct hashtags and make no unsupported claims. B ties stock to billing and khata, which matches the approved product description. B also suits Facebook better, with a conversational comments invitation. A is plainer and adds a \"Draft Facebook post:\" label the task did not ask for. B's \"hua simple\" is a slight overstatement, but it is mild."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-13",
+      "team": "social",
+      "task": "Write a LinkedIn post about why small shops move their stock records from paper to an app.",
+      "winner": "without",
+      "without": "Why move stock records from paper to an app? It brings stock management into the same digital workflow as billing and customer khata. [2][3]\n\nShelfSense helps small shops manage stock through an Android app and web dashboard. [3]\n\nA simpler way to keep shop records together, one step at a time.\n\n#ShelfSense #DukaanDigital",
+      "with": "Why move stock records from paper to an app? It gives small shops a digital way to manage stock alongside billing and customer khata. ShelfSense covers all three, with an Android app and a web dashboard. [2][3]\n\n#ShelfSense",
+      "reasons": [
+        "Both use professional English with no emojis and stay close to the approved product description. A adds both main hashtags (#ShelfSense and #DukaanDigital), uses short sentences and states a shopkeeper benefit. B uses only #ShelfSense and is less aligned on hashtags.",
+        "Both are plain professional English with no emojis, and both describe the product accurately. B uses both main hashtags (#ShelfSense and #DukaanDigital) and ends with a simple benefit line about keeping shop records together, which fits the friendly, useful voice. A is shorter and uses only one hashtag. B follows the hashtag guide more fully and explains what the feature helps the shopkeeper do. Its \"one step at a time\" line is a minor filler, but overall B is closer to the guides."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-14",
+      "team": "social",
+      "task": "Write a short TikTok script in Roman Urdu about khata.",
+      "winner": "tie",
+      "without": "**[Visual: Shopkeeper serving a customer]**  \n**Voiceover:** “Customer baad mein payment kare? ShelfSense mein stock aur billing ke saath credit book—yaani khata—bhi hai.” [2]\n\n**On-screen text:** “ShelfSense — dukaan ka stock, billing aur khata.” [2]",
+      "with": "**[Visual: Dukandaar customer ko samaan deta hai]**  \n**Voiceover:** “Customer baad mein payment karega? Khata yaad rakhein—customers ke liye credit book. [1]  \nShelfSense mein khata feature hai, small shops ke liye. [2]  \nShelfSense — stock, billing aur khata, ek app mein. [2]  \n#ShelfSense”",
+      "reasons": [
+        "Answer B keeps sentences shorter, writes the whole script including the visual cue in Roman Urdu, and uses the main hashtag #ShelfSense with correct capitalization. Answer A is clear and explains khata, but its first line is long and it has no hashtag. B's hashtag sits inside the voiceover, which is a minor flaw.",
+        "Both are short Roman Urdu TikTok scripts, but B is cleaner: short sentences, the khata term is explained naturally ('credit book—yaani khata'), and it adds on-screen text suited to short video storytelling. A's 'Khata yaad rakhein' is awkward, repeats ShelfSense, and adds only one hashtag, while B has none. A does include #ShelfSense, which is a small plus, but B reads more like polished, simple brand copy."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    },
+    {
+      "id": "ST2-15",
+      "team": "social",
+      "task": "Write a content brief for an Instagram reel that invites shops to ask for a demo.",
+      "winner": "with",
+      "without": "## Instagram Reel Content Brief\n\n- **Objective:** Encourage shopkeepers to request a ShelfSense demo. [1][3]\n- **Audience:** Small-shop owners and operators in Pakistan. [3]\n- **Key message:** ShelfSense helps shops manage stock, billing and khata; interested viewers can ask for a demo. [1][3]\n- **Approved product fact:** ShelfSense supports stock, billing and khata. [3]\n- **Format:** Instagram Reel. [1]\n- **Call to action:** “Ask us for a demo.” Route demo inquiries to Sales and record the source platform, campaign tag, date, inquiry topic and handoff status. [1][3]\n- **Campaign tag:** #DukaanDigital. [1]\n- **Asset owner:** Saad Mirza. [1]\n- **Copy owner:** Hamza Butt. [1][2]\n- **Due date:** To be confirmed.",
+      "with": "**Instagram Reel Content Brief**\n\n- **Objective:** Invite interested shopkeepers to request a product demo and connect with Sales. [3]\n- **Audience:** Small-shop owners and operators in Pakistan. [3]\n- **Platform:** Instagram. [1]\n- **Key message:** Ask us for a ShelfSense demo.\n- **Approved product fact:** ShelfSense supports shop workflows for stock, billing and khata. [3]\n- **Format:** Short Instagram Reel. [1]\n- **Call to action:** Ask us for a demo; inquiries will be routed to Sales. [1][3]\n- **Campaign tag:** #DukaanDigital. [1]\n- **Asset owner:** Saad Mirza. [1]\n- **Copy owner:** Hamza Butt. [2]\n- **Due date:** Not specified in the source.",
+      "reasons": [
+        "B lists every field the brief requirements call for, including a separate Platform line, and keeps the call to action short. A leaves out the Platform field and adds unrequested tracking details (source platform, handoff status) to the call to action.",
+        "Answer A lists all eleven fields the brief requirements call for, including Platform, which B leaves out. B also adds unrequested tracking details to the call to action. B's key message is more useful, but A follows the brief structure more faithfully."
+      ],
+      "exposed_without": [],
+      "exposed_with": []
+    }
+  ]
+}

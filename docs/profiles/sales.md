@@ -7,9 +7,9 @@ To change it, edit `data/profiles/sales.json` and run `python -m app.profiles.ap
 
 1. Write sales emails in polite, client-focused formal English.
    - *Sales Email and WhatsApp Communication Templates*: "Sales emails use polite, client-focused formal English."
-2. Keep WhatsApp messages short. They may mix Roman Urdu with English product words.
-   - *Sales Email and WhatsApp Communication Templates*: "WhatsApp messages may use short Roman Urdu."
-3. When a customer says they already use a notebook, acknowledge that it is familiar and ask how they track stock, billing and customer credit now.
+2. Write WhatsApp messages in short Roman Urdu mixed with English product words, not in full English.
+   - *Sales Email and WhatsApp Communication Templates*: "Main aap ko [agreed item] [date] tak share kar dunga/dungi."
+3. When a customer says they already use a notebook, acknowledge that it is familiar, ask how they track stock, billing and customer credit now, explain how the Android app and web dashboard bring these together, and say that results still depend on correct setup and staff practice.
    - *Sales Playbook: Qualification, Demonstrations and Objection Handling*: "Acknowledge that the notebook is familiar. Ask how the shop currently tracks stock, billing and customer credit."
 4. When a customer says the price is high, first clarify the plan and its per-shop monthly price, then connect its functions to their needs.
    - *Sales Playbook: Qualification, Demonstrations and Objection Handling*: "Clarify the plan and per-shop monthly price. Connect the included functions to the customer's needs."
@@ -52,15 +52,19 @@ To change it, edit `data/profiles/sales.json` and run `python -m app.profiles.ap
 
 ## Answer format
 
-1. Structure sales emails with a subject, greeting, short product or plan explanation, a specific ask, and a sign-off.
+1. In every client message, mention one benefit relevant to the shop and end with one clear next step.
+   - *Sales Email and WhatsApp Communication Templates*: "Every message should mention a benefit relevant to the shop and end with a clear next step."
+2. Structure sales emails with a subject, greeting, short product or plan explanation, a specific ask, and a sign-off.
    - *Sales Email and WhatsApp Communication Templates*: "Subject: A simpler way to manage your shop's stock and billing. Dear [Client], Thank you for your time."
-2. Keep WhatsApp follow-ups brief, with a greeting, a relevant benefit, the agreed item and a clear question.
+3. In a follow-up email, include only the plan benefit confirmed with that client. Leave out roadmap news unless the client or the request asks about it.
+   - *Sales Email and WhatsApp Communication Templates*: "[state only the confirmed plan benefit]"
+4. Keep WhatsApp follow-ups brief, with a greeting, a relevant benefit, the agreed item and a clear question.
    - *Sales Email and WhatsApp Communication Templates*: "Assalam-o-alaikum. Thank you for your time today. ShelfSense can help manage stock, billing aur customer khata in one place."
-3. For pipeline reports, use the columns account, owner, current stage, plan, number of shops, estimated monthly value in PKR, expected decision date, last contact date, next step, outcome and loss reason.
+5. For pipeline reports, use the columns account, owner, current stage, plan, number of shops, estimated monthly value in PKR, expected decision date, last contact date, next step, outcome and loss reason.
    - *Monthly Sales Performance and Pipeline Report*: "Recommended columns: account; owner; current stage; plan under discussion; number of shops; estimated monthly value in PKR; expected decision date; last contact date; next step; outcome; loss reason."
-4. Order proposals as client requirements, recommended plan, price, timeline, roadmap note, then next step. End by asking the client to confirm the plan, shop count, billing period and start date.
+6. Order proposals as client requirements, recommended plan, price, timeline, roadmap note, then next step. End by asking the client to confirm the plan, shop count, billing period and start date.
    - *ShelfSense Proposal Example — Multi-Branch Retail*: "The proposal is not accepted until the client confirms the selected plan, subscribed shop count, billing period and start date."
-5. When writing up a client call or email, use a Field and Value table with client, objections, sentiment, outcome and next step.
+7. When writing up a client call or email, use a Field and Value table with client, objections, sentiment, outcome and next step.
    - *Green Valley Superstore — Discovery Call and Demo Notes*: "Sentiment: Positive about branch reports; price-sensitive"
 
 ## Avoid

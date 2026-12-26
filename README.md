@@ -53,6 +53,8 @@ With the virtual environment activated, from the project root:
 | Run the evaluation (RAG + LLM judge) | `python -m eval.run_eval` |
 | Run the evaluation without the judge (free, plain-code checks) | `python -m eval.run_eval --no-judge` |
 | Run only the v0.1 sample (36 q, without the table / multi-hop / temporal questions) | `python -m eval.run_eval --no-hard` |
+| Run the evaluation with the approved team profiles in the prompt | `python -m eval.run_eval --profile` |
+| Compare answers with and without the profiles (access check + blind style judge) | `python -m eval.compare_profiles` |
 | Re-grade saved answers with the judge (no RAG calls) | `python -m eval.run_eval --regrade eval/results/<file>.json` |
 | Check the judge on one example | `python -m eval.judge` |
 | Final evaluation with the final judge (thesis results) | `python -m eval.run_eval --final` |
@@ -81,11 +83,11 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `app/ingestion` | Loaders, table-aware splitter, indexer, uploads |
 | `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results |
 | `app/rag` | Basic RAG chain with sources and fallback |
-| `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check, approval of the reviewed text (not used in answers yet) |
+| `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check, approval of the reviewed text, and the style section it adds to the prompt |
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
 | `app/security` | Sanitizer, LLM guard, output validator (Phase 4) |
 | `baselines` | Generic LLM and RAG-only baselines, frozen at v0.2 |
-| `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness + faithfulness); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
+| `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness, faithfulness, style), `compare_profiles.py` (answers with and without team profiles); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
 | `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |
 | `docs` | Non-code project documents: dataset fact register, readable question lists (never ingested) |
 | `frontend` | React + TypeScript website (Vite, Tailwind CSS, shadcn/ui), from January |
@@ -106,6 +108,9 @@ collection plus `shared`:
 
 Each step has a switch in `.env`: `RETRIEVAL_HYBRID`, `RETRIEVAL_RERANK` (`true`/`false`) and
 `RETRIEVAL_PARENT` (`document`/`chunk`).
+
+The team's approved profile can be added to the answering prompt, so answers follow the team's own
+style: `PROFILE_IN_PROMPT` (`false` until the evaluation shows that it helps).
 
 Results on the 67-question dev set (Sonnet judge), each step added on top of the previous one:
 

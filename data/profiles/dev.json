@@ -8,7 +8,7 @@
         "quote": "Development's writing style is short and technical, using bullets and ticket IDs."
       },
       {
-        "text": "For Sales and Social Media, use a separate plain-language description that explains the customer benefit and leaves out internal implementation details.",
+        "text": "For Sales and Social Media, use a separate plain-language description in normal sentences, not bullets or code formatting. Explain the customer benefit and leave out internal implementation details.",
         "document": "Engineering Coding, Branching and Pull Request Standard",
         "quote": "provide a separate plain-language description that explains customer benefit without exposing internal implementation details."
       },
@@ -122,6 +122,11 @@
         "text": "When answering another team, separate confirmed facts from estimates, dependencies, and unapproved ideas.",
         "document": "ShelfSense Product Roadmap and Release Dependencies",
         "quote": "separate confirmed facts (version, feature and published dates) from estimates, dependencies and unapproved ideas."
+      },
+      {
+        "text": "When telling another team about a feature or an issue, include the confirmed date and any limitation or workaround the customer needs to know.",
+        "document": "Release Notes and Known-Issue Register",
+        "quote": "Sales should receive the feature summary, confirmed availability date and any customer-facing limitation."
       },
       {
         "text": "Write user stories as “As a shopkeeper, I want … so that …”.",

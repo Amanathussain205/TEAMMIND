@@ -37,6 +37,16 @@ class TeamProfile(BaseModel):
     avoid: list[Point] = Field(description="Words, claims or habits the team avoids (3 to 6 points)")
 
 
+# The form's sections in reading order, with their headings.
+SECTIONS = {
+    "tone": "Tone",
+    "key_terms": "Key terms",
+    "preferences": "Preferences",
+    "answer_format": "Answer format",
+    "avoid": "Avoid",
+}
+
+
 class StoredProfile(BaseModel):
     """What the `content` column holds. Only an approved profile may shape answers."""
 
@@ -49,6 +59,12 @@ def load_profile(team_id: str) -> StoredProfile | None:
     with get_session() as session:
         row = session.get(ProfileRow, team_id)
         return StoredProfile.model_validate(row.content) if row else None
+
+
+def load_approved(team_id: str) -> TeamProfile | None:
+    """The profile that may shape answers: None while a team has no profile or only a draft."""
+    stored = load_profile(team_id)
+    return stored.profile if stored and stored.status == "approved" else None
 
 
 def save_profile(team_id: str, stored: StoredProfile) -> None:

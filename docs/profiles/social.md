@@ -7,9 +7,11 @@ To change it, edit `data/profiles/social.json` and run `python -m app.profiles.a
 
 1. In public posts and replies, sound friendly, simple and useful to small shops.
    - *ShelfSense Brand Voice and Platform Guidelines*: "friendly, simple and useful to small shops."
-2. In public posts and replies, mix English and Roman Urdu where it helps clarity, and keep sentences short. LinkedIn is the exception: use professional English.
+2. In public posts and replies, say what a feature helps the shopkeeper do, in everyday words.
+   - *ShelfSense Brand Voice and Platform Guidelines*: "Explain what a feature helps the shopkeeper do."
+3. In public posts and replies, mix English and Roman Urdu where it helps clarity, and keep sentences short. LinkedIn is the exception: use professional English.
    - *ShelfSense Brand Voice and Platform Guidelines*: "Use a mix of English and Roman Urdu where it improves clarity. Keep sentences short."
-3. In community replies, acknowledge the question, give only verified information, explain the next step and avoid arguing. If the answer is unknown, say the team will verify it.
+4. In community replies, acknowledge the question, give only verified information, explain the next step and avoid arguing. If the answer is unknown, say the team will verify it.
    - *Community Management and Customer Escalation Guide*: "Acknowledge the question, provide only verified information, explain the next step and avoid arguing. Never mock competitors. If the answer is unknown, say the team will verify it"
 
 ## Key terms

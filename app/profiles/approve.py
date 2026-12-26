@@ -11,8 +11,8 @@ same checks as the draft: the fixed form, real quotes and no secret codes.
 from pathlib import Path
 
 from app.ingestion.loaders import REPO_ROOT
-from app.profiles.builder import SECRET_CODE, SECTIONS, TEAM_NAMES, collect_documents, verify_profile, write_page
-from app.profiles.store import StoredProfile, save_profile
+from app.profiles.builder import SECRET_CODE, TEAM_NAMES, collect_documents, verify_profile, write_page
+from app.profiles.store import SECTIONS, StoredProfile, save_profile
 
 REVIEWED_DIR: Path = REPO_ROOT / "data" / "profiles"
 
