@@ -596,7 +596,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 265 checks in a few minutes. They are the project's safety net: after any change,
+`pytest` runs 270 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -617,6 +617,7 @@ they show whether something broke.
 | [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |
+| [test_deploy.py](../tests/test_deploy.py) | The index packed for the public site is exactly the corpus: nothing old, nothing missing, no uploads; the online preparation refuses the local database and uses only the packed index (free) |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
@@ -640,6 +641,7 @@ passed the team check, which `test_rerank.py` proves.
 | [frontend/](../frontend/)                       | The website (React)                                                                      |
 | [baselines/](../baselines/)                     | The two comparison systems: Generic LLM and Instructed RAG                               |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |
+| [deploy/](../deploy/), `Dockerfile.vercel`       | What the public site needs: the ready-made search index and the recipe that builds the app into one package. Steps: [DEPLOY.md](DEPLOY.md) |
 | [eval/](../eval/)                               | Exam runner, judge, secret-code planter, question sets and saved results (never indexed) |
 | [docs/](./)                                     | This guide, the readable question lists, the fact register (never indexed)               |
 | [tests/](../tests/)                             | Automatic tests                                                                          |
@@ -687,6 +689,8 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | ----------------------------------------------------- | -------------------------------------------------------------- |
 | Create the user tables and demo users (once)        | `python -m app.core.seed`                                    |
 | Rebuild the database after a document change        | `python -m app.ingestion.indexer --reset`                    |
+| Rebuild the public site's index too (then commit)   | `python -m app.ingestion.indexer --pack`                     |
+| Prepare the online database (once, a few cents)     | `python -m app.core.prepare_online`                          |
 | Re-plant secret codes after editing a document      | `python -m eval.plant_codes`, then rebuild the database      |
 | Run all tests                                       | `pytest`                                                     |
 | Build the website (once, and after changing it)     | `cd frontend; npm install; npm run build; cd ..`             |
@@ -714,7 +718,7 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | Dec (done)      | Comparison systems                      | Done Dec 26, now frozen: no documents 0%, all teams in one box 73%, TeamMind 88% correct |
 | Dec (done)      | Team profiles                           | Built, reviewed and approved Dec 25. They can go into the prompt but stay off: they won 6, then 9 of 15 blind style comparisons, and the target was 10 |
 | Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
-| Dec (built)     | Volume 1: a public website              | Built Dec 26 with chats, voice, Compare and more. Still to do: put it online at New Year, with usage limits, uploads off and only the fictional data |
+| Dec (built)     | Volume 1: a public website              | Built Dec 26 with chats, voice, Compare and more. Packaged Dec 27 for Vercel and Neon, both free. **Next step:** put it online, with usage limits, uploads off and only the fictional data ([DEPLOY.md](DEPLOY.md)). No new website features after that |
 | Jan             | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, using the saved chats |
 | Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |
 | Mar             | Supervisor and security                 | A supervisor that sends work to the right team agent; prompt-injection guards; an Approvals page for agent actions |

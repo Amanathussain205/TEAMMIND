@@ -44,7 +44,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
 | Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2`. Next: Volume 1 |
-| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment at New Year with usage limits, uploads off and only the fictional data. Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). Speed and polish 26-30 Dec, deployment about 30-31 Dec (user's decision). Features frozen 27 Dec (user's decision): deploy, then the January agent. Hosting: Vercel + Neon, both free, prepared 27 Dec. Open: first deployment, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
+| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment with usage limits, uploads off and only the fictional data. Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). **Features frozen 27 Dec (user's decision): fixes only, propose nothing new; deploy, then the January agent.** Hosting: Vercel + Neon, both free; packaged and pushed 27 Dec. Next: the user follows `docs/DEPLOY.md` from step 2 (Neon). Open: first deployment, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals, added to the Volume 1 site | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -139,7 +139,7 @@ without it, so keep both. `index_note` (`uploads.py`) turns the answer to a gap 
 **Website features** (`app/rag`): `stream_answer` (same prompt as `answer_question` unless there is history, Urdu or a
 preference), `followup.py`, `passages.py`, `insights.py` (every value needs a quote found in code), `requests.py` (drafts
 use `exclude_confidential`; `check_reply` runs before anything leaves), `voice.py`, `export.py`. `team_documents(team_id)`
-in the retriever gives a team's whole document set with the same team check. Deployment: `docs/DEPLOY.md`.
+in the retriever gives a team's whole document set with the same team check. Deployment: `docs/DEPLOY.md` (`Dockerfile.vercel`; the packed index in `deploy/index` must match the corpus, `test_deploy` checks it; `prepare_online` uses only `.env.online`).
 
 **Eval** (`eval/`): `run_eval.py` runs 67 dev questions (v0.1 sample of 36 + table/multi_hop/
 temporal), scores strict match, `retrieval_hit`, `evidence_hit`, leaks; `judge.py` grades

@@ -55,6 +55,8 @@ With the virtual environment activated, from the project root:
 | Task | Command |
 |---|---|
 | Build the index (first time, or after corpus, loader or splitter changes) | `python -m app.ingestion.indexer --reset` |
+| Build the clean index for the public site, `deploy/index` (after the same changes, then commit) | `python -m app.ingestion.indexer --pack` |
+| Prepare the online database once (reads `.env.online`; up to 15 AI calls) | `python -m app.core.prepare_online` |
 | Run all tests (isolation, API, judge scoring, chunking and search; reranking is off in tests, so no AI calls for it) | `pytest` |
 | Show what search returns for one sample question per team | `python -m app.retrieval.retriever` |
 | Build draft team profiles (3 AI calls; pages for review in `docs/profiles/`) | `python -m app.profiles.builder` |
@@ -104,7 +106,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | Requests | Ask another team; a person there approves the exact words |
 | Team profile | Your own answer preferences and the team's writing style |
 
-To put it online, see [docs/DEPLOY.md](docs/DEPLOY.md).
+The public site is packaged for Vercel and Neon (both free) but not online yet; the steps are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Layout
 
@@ -121,7 +123,8 @@ To put it online, see [docs/DEPLOY.md](docs/DEPLOY.md).
 | `baselines` | Two systems to compare with: `generic.py` (no documents) and `instructed_rag.py` (all teams' documents in one collection plus a hand-written instruction), frozen at v0.2 |
 | `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness, faithfulness, style), `compare_profiles.py` (answers with and without team profiles); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
 | `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |
-| `docs` | Non-code project documents: dataset fact register, readable question lists (never ingested) |
+| `deploy` | The packed search index for the public site and the template for `.env.online`; `Dockerfile.vercel` in the root builds the package |
+| `docs` | Architecture and deployment guides, dataset fact register, readable question lists (never ingested) |
 | `frontend` | React + TypeScript website (Vite, plain CSS, three.js for the opening scene) |
 | `storage` | Chroma index (rebuilt by the indexer) and uploaded files; git-ignored |
 
