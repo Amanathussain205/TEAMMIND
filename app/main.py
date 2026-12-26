@@ -8,21 +8,44 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, chat, documents
+from app.api import auth, chat, documents, team
+from app.core.limits import LimitReached
+from app.ingestion.loaders import REPO_ROOT
 
 log = logging.getLogger(__name__)
 
 app = FastAPI(
     title="TeamMind",
-    version="0.1.0",
+    version="0.3.0",
     description="Team-isolated RAG assistant. Log in with a demo user, then ask your team's documents.",
 )
+
+# The website runs on the same address as the API, so no other site needs access (no CORS).
+# It may load only its own files; the microphone is for voice questions.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+                               "object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    if not request.url.path.startswith(("/docs", "/openapi")):  # the API docs page loads its files from a CDN
+        response.headers.update(SECURITY_HEADERS)
+    return response
+
 
 app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(documents.router)
+app.include_router(team.router)
 
 
 @app.exception_handler(OperationalError)
@@ -32,6 +55,17 @@ def database_unavailable(request: Request, error: OperationalError) -> JSONRespo
     return JSONResponse({"detail": "The database is not available"}, status_code=503)
 
 
+@app.exception_handler(LimitReached)
+def limit_reached(request: Request, error: LimitReached) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, status_code=429)
+
+
 @app.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# The built website (npm run build in frontend/). Last, so it never hides an API route.
+WEBSITE = REPO_ROOT / "frontend" / "dist"
+if WEBSITE.is_dir():
+    app.mount("/", StaticFiles(directory=WEBSITE, html=True), name="website")

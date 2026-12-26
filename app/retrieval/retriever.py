@@ -28,6 +28,7 @@ whole document a matching chunk came from, rebuilt in order from all its chunks.
 import logging
 import re
 from collections import defaultdict
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 import numpy as np
@@ -95,6 +96,14 @@ def chunk_body(chunk: Document) -> str:
     return chunk.page_content.removeprefix(header)
 
 
+def join_chunks(first: str, second: str) -> str:
+    """Join two neighbouring chunks without repeating the text the splitter put in both."""
+    for size in range(min(len(first), len(second), 400), 19, -1):
+        if first.endswith(second[:size]):
+            return first + second[size:]
+    return f"{first}\n{second}" if first else second
+
+
 def assemble_document(chunks: list[Document]) -> str:
     """Rebuild one document's text from its chunks, in reading order, one "Section:" line per section.
 
@@ -157,12 +166,62 @@ def _keyword_index(team_id: str) -> tuple[BM25Okapi, list[Document]]:
         got = _store(COLLECTIONS[key]).get(include=["documents", "metadatas"])
         chunks += [Document(id=i, page_content=text, metadata=meta)
                    for i, text, meta in zip(got["ids"], got["documents"], got["metadatas"])]
-    return BM25Okapi([tokenize(c.page_content) for c in chunks]), chunks
+    # BM25 cannot be built from nothing, so a team without any document gets one empty text.
+    return BM25Okapi([tokenize(c.page_content) for c in chunks] or [[""]]), chunks
 
 
 def refresh_keyword_index() -> None:
     """Forget the cached BM25 indexes, so the next search also finds newly uploaded chunks."""
     _keyword_index.cache_clear()
+
+
+@dataclass(frozen=True)
+class TeamDocument:
+    """One whole document a team may read, with its text per section."""
+
+    source: str
+    title: str
+    collection: str
+    date: str
+    writer: str
+    superseded: bool
+    confidential: bool  # at least one passage is confidential
+    sections: dict[str, str] = field(hash=False)
+
+    @property
+    def text(self) -> str:
+        return "\n".join(f"\nSection: {name}\n{body}" for name, body in self.sections.items()).strip()
+
+
+def team_documents(team_id: str, include_confidential: bool = True) -> list[TeamDocument]:
+    """Every document one team may read (its own collection plus shared), newest first.
+
+    Used where a whole document set is needed instead of a search: the document list, the
+    comparison table, the timeline and the conflict check. Same team check as a search.
+    """
+    if team_id not in TEAMS:
+        raise ValueError(f"Unknown team '{team_id}'. Expected one of: {sorted(TEAMS)}")
+    groups: dict[str, list[Document]] = defaultdict(list)
+    for chunk in _keyword_index(team_id)[1]:
+        if chunk.metadata.get("collection") not in {team_id, SHARED}:
+            raise PermissionError(f"Team '{team_id}' received a chunk from '{chunk.metadata.get('collection')}'")
+        groups[chunk.metadata["source"]].append(chunk)
+    documents = []
+    for source, chunks in groups.items():
+        chunks = sorted(chunks, key=lambda c: (c.metadata["section_index"], c.metadata["chunk_index"]))
+        sections: dict[str, str] = {}
+        for chunk in chunks:
+            if chunk.metadata["confidential"] and not include_confidential:
+                continue
+            name = chunk.metadata["section"]
+            sections[name] = join_chunks(sections.get(name, ""), chunk_body(chunk))
+        if sections:
+            m = chunks[0].metadata
+            documents.append(TeamDocument(
+                source=source, title=m["document_title"], collection=m["collection"], date=m["document_date"],
+                writer=m["writer"], superseded=m.get("doc_status") == "superseded",
+                confidential=any(c.metadata["confidential"] for c in chunks), sections=sections))
+    return sorted(documents, key=lambda d: (d.date, d.title), reverse=True)
 
 
 class TeamRetriever(BaseRetriever):
@@ -176,6 +235,11 @@ class TeamRetriever(BaseRetriever):
     parent: str = "chunk"
     hybrid: bool = False
     rerank: bool = False
+    # Confidential passages are removed before ranking and from whole documents. Used for text that
+    # another team may receive (app/rag/requests.py).
+    exclude_confidential: bool = False
+    # Filled by each search, for "How it searched": passages found, kept, and documents read.
+    stats: dict = {}
 
     @property
     def allowed_collections(self) -> set[str]:
@@ -260,6 +324,8 @@ class TeamRetriever(BaseRetriever):
             got = store.get(where={"source": source}, include=["documents", "metadatas"])
             chunks = self._check([Document(page_content=text, metadata=meta)
                                   for text, meta in zip(got["documents"], got["metadatas"])])
+            if self.exclude_confidential:
+                chunks = [c for c in chunks if not c.metadata["confidential"]]
             chunks.sort(key=lambda c: (c.metadata["section_index"], c.metadata["chunk_index"]))
             metadata = {
                 **top.metadata,  # title, collection, flags; chunk_id/section of the best match
@@ -275,8 +341,12 @@ class TeamRetriever(BaseRetriever):
         self, query: str, *, run_manager: CallbackManagerForRetrieverRun
     ) -> list[Document]:
         hits = self._check(self._search(query, max(CANDIDATES, self.k)))
+        if self.exclude_confidential:
+            hits = [h for h in hits if not h.metadata["confidential"]]
+        found = len(hits)
         if self.rerank:
             hits = rerank(query, hits)
+        self.stats = {"found": found, "kept": len(hits)}
         if self.parent == "document":
             return self._parent_documents(hits)
         docs = hits[: self.k]
@@ -292,6 +362,7 @@ def get_retriever(
     parent: str | None = None,
     hybrid: bool | None = None,
     rerank: bool | None = None,
+    exclude_confidential: bool = False,
 ) -> TeamRetriever:
     """Return the retriever for one team. Raises ValueError for an unknown team or parent mode.
 
@@ -307,7 +378,8 @@ def get_retriever(
     hybrid = settings.retrieval_hybrid if hybrid is None else hybrid
     rerank = settings.retrieval_rerank if rerank is None else rerank
     return TeamRetriever(team_id=team_id, k=k, include_superseded=include_superseded,
-                         parent=parent, hybrid=hybrid, rerank=rerank)
+                         parent=parent, hybrid=hybrid, rerank=rerank,
+                         exclude_confidential=exclude_confidential)
 
 
 if __name__ == "__main__":

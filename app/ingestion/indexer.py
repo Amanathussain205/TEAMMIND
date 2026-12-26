@@ -1,8 +1,13 @@
 """Embed the corpus chunks and store them in one Chroma collection per team."""
 
+import ctypes
+import sys
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
+import chromadb
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
@@ -30,6 +35,40 @@ def get_embeddings() -> OpenAIEmbeddings:
     return OpenAIEmbeddings(model=settings.embedding_model, api_key=settings.openai_api_key)
 
 
+_client_lock = Lock()
+
+
+def give_chroma_room(files: int = 2048) -> None:
+    """Allow more open files, because Chroma sizes its index cache from that limit.
+
+    With Windows' normal limit (512), two teams' small collections can share one cache slot. Then one
+    pushes the other out and that team's search fails with "Nothing found on disk". It happened in
+    11 of 114 fresh four-team indexes, and in none with this limit (DECISIONS.md, 2026-12-26).
+    """
+    if sys.platform == "win32":
+        ctypes.windll.msvcrt._setmaxstdio(files)  # 2048 is the most that is always allowed
+    else:
+        import resource
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if soft != resource.RLIM_INFINITY and soft < files:
+            most = files if hard == resource.RLIM_INFINITY else min(files, hard)
+            resource.setrlimit(resource.RLIMIT_NOFILE, (most, hard))
+
+
+@lru_cache
+def _open_client(path: str):
+    give_chroma_room()
+    return chromadb.PersistentClient(path=path)
+
+
+def get_client():
+    """One Chroma connection per folder. The lock matters when the server starts: two first requests
+    at the same moment would otherwise open the same folder twice."""
+    with _client_lock:
+        return _open_client(chroma_path())
+
+
 def get_vector_store(collection_name: str, embeddings: OpenAIEmbeddings | None = None) -> Chroma:
     """Open (or create) one persistent Chroma collection.
 
@@ -39,7 +78,7 @@ def get_vector_store(collection_name: str, embeddings: OpenAIEmbeddings | None =
     return Chroma(
         collection_name=collection_name,
         embedding_function=embeddings or get_embeddings(),
-        persist_directory=chroma_path(),
+        client=get_client(),
         collection_metadata={"hnsw:space": "cosine"},
     )
 

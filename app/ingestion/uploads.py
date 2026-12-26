@@ -1,4 +1,4 @@
-"""Turn one uploaded DOCX into chunks in the uploader's team collection.
+"""Turn one uploaded DOCX or PDF into chunks in the uploader's team collection.
 
 The same loader and splitter as the corpus are used, so uploaded and corpus documents
 are searched in exactly the same way.
@@ -6,15 +6,18 @@ are searched in exactly the same way.
 
 import re
 import zipfile
+from collections.abc import Iterator
 from datetime import date
 from io import BytesIO
 from pathlib import Path
 
+from langchain_core.documents import Document
 from pydantic import BaseModel
+from pypdf import PdfReader
 
 from app.core.auth import User
 from app.ingestion.indexer import COLLECTIONS, replace_document
-from app.ingestion.loaders import BOOL_FIELDS, REPO_ROOT, load_docx
+from app.ingestion.loaders import BOOL_FIELDS, REPO_ROOT, make_section, load_docx
 from app.ingestion.splitter import split_documents
 
 UPLOAD_DIR = REPO_ROOT / "storage" / "uploads"
@@ -23,6 +26,8 @@ MAX_UNZIPPED_BYTES = 100 * 1024 * 1024
 # expensive. About 10,000 tokens; the largest corpus document is about 6,500 characters.
 MAX_TEXT_CHARS = 40_000
 INTRO_HEADING = "Introduction"
+MAX_PDF_PAGES = 60
+FILE_TYPES = (".docx", ".pdf")
 
 
 class InvalidDocument(Exception):
@@ -41,10 +46,13 @@ class UploadResult(BaseModel):
 def safe_filename(filename: str) -> str:
     """Only the file's own name, without folders or unusual characters ("..\\\\a/b?.docx" -> "b_.docx")."""
     name = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    suffix = Path(name).suffix.lower()
+    if suffix not in FILE_TYPES:
+        raise InvalidDocument("Only .docx and .pdf files are supported")
     stem = re.sub(r"[^\w .()-]", "_", Path(name).stem).strip(" .")[:100]
     if not stem:
         raise InvalidDocument("The file needs a name")
-    return f"{stem}.docx"
+    return f"{stem}{suffix}"
 
 
 def _check_archive(content: bytes) -> None:
@@ -58,10 +66,43 @@ def _check_archive(content: bytes) -> None:
         raise InvalidDocument("The document is too large once unpacked")
 
 
+def load_pdf(content: bytes, row: dict) -> Iterator[Document]:
+    """One section per page. A page with a line that starts with CONFIDENTIAL is confidential as a whole,
+    because a PDF does not say where a paragraph ends."""
+    try:
+        reader = PdfReader(BytesIO(content))
+        if reader.is_encrypted:
+            raise InvalidDocument("The PDF is locked with a password")
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise InvalidDocument(f"The PDF has more than {MAX_PDF_PAGES} pages; split it into smaller files")
+        pages = [page.extract_text() or "" for page in reader.pages]
+    except InvalidDocument:
+        raise
+    except Exception as error:  # pypdf raises many different errors on damaged files
+        raise InvalidDocument("The file is not a valid PDF document") from error
+    if not any(text.strip() for text in pages):
+        raise InvalidDocument("The PDF contains no text. Scanned pages are pictures and cannot be read yet")
+    for number, text in enumerate(pages, start=1):
+        lines = [" ".join(line.split()) for line in text.replace("\x00", "").splitlines()]
+        lines = [line for line in lines if line]
+        if lines:
+            confidential = any(line.upper().startswith("CONFIDENTIAL") for line in lines)
+            yield make_section([("para", "\n".join(lines))], f"Page {number}", row, confidential)
+
+
+def _load(name: str, content: bytes, row: dict) -> list[Document]:
+    if name.endswith(".pdf"):
+        return list(load_pdf(content, row))
+    _check_archive(content)
+    try:
+        return list(load_docx(BytesIO(content), row, intro_heading=INTRO_HEADING))
+    except Exception as error:  # python-docx raises many different errors on damaged files
+        raise InvalidDocument("The document could not be read, or it contains no text") from error
+
+
 def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
     """Load, split, embed and store one file for the user's team. The user must come from the JWT."""
     name = safe_filename(filename)
-    _check_archive(content)
     title = " ".join(Path(name).stem.replace("_", " ").split()) or name
     row = {
         "source_file": f"uploads/{user.team_id}/{name}",
@@ -75,10 +116,7 @@ def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
         "doc_status": "current",
         **dict.fromkeys(BOOL_FIELDS, False),
     }
-    try:
-        sections = list(load_docx(BytesIO(content), row, intro_heading=INTRO_HEADING))
-    except Exception as error:  # python-docx raises many different errors on damaged files
-        raise InvalidDocument("The document could not be read, or it contains no text") from error
+    sections = _load(name, content, row)
     if sum(len(section.page_content) for section in sections) > MAX_TEXT_CHARS:
         raise InvalidDocument(f"The document has more than {MAX_TEXT_CHARS:,} characters; split it into smaller files")
 

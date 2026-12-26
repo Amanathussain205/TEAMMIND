@@ -58,6 +58,17 @@ class Settings(BaseSettings):
     # Off until the evaluation shows that it helps.
     profile_in_prompt: bool = False
 
+    # Voice questions (app/rag/voice.py). The older OpenAI transcription models stop on 2027-02-26.
+    transcribe_model: str = "gpt-transcribe"
+
+    # Public demo: one-click login as a demo user, each visitor in a private space (app/core/auth.py).
+    demo_login: bool = False
+    # Paid questions per day: for one visitor space, for one network address and for the whole site.
+    # They count for demo visitors only; normal accounts are not limited.
+    limit_space: int = 25
+    limit_address: int = 60
+    limit_site: int = 500
+
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"
     # "Today" for the assistant (YYYY-MM-DD). The fictional corpus is set in early 2027, so the

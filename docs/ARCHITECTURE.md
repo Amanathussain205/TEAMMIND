@@ -349,6 +349,28 @@ The response is structured data, not just text:
 score, whether it is confidential, and whether the answer actually cited it. A website can show
 these as clickable references later.
 
+### Around the answer: the website features
+
+The website ([frontend/](../frontend/)) uses `POST /chat/stream`. It does the same steps as above, but
+sends news while it works: "searching", "reading", then the answer piece by piece, like a waiter who
+tells you your food is coming.
+
+- **Follow-ups** ([app/rag/followup.py](../app/rag/followup.py)): "and for 3 shops?" means nothing to a
+  search. The AI first turns it into a complete question. Urdu questions become English for the search,
+  and the answer comes back in Urdu.
+- **The exact sentence** ([app/rag/passages.py](../app/rag/passages.py)): code picks the sentence of the
+  cited document that shares the most words with the answer, like a highlighter pen.
+- **Compare, Then and now, Conflicts** ([app/rag/insights.py](../app/rag/insights.py)): here the AI reads all
+  of the team's documents, not just three. Every value needs a quote, and code throws the value away if
+  the quote is not really in the document.
+- **Requests** ([app/rag/requests.py](../app/rag/requests.py)): a question passed through the glass. The other
+  team's assistant drafts a reply without confidential text, a person approves the exact words, and code
+  checks them once more. The asking team sees only the approved text.
+- **Saved chats, gaps, preferences** ([app/api/chat.py](../app/api/chat.py), [app/api/team.py](../app/api/team.py)):
+  stored in PostgreSQL. A chat opens only for its owner; everyone else gets "not found".
+- **Public demo** ([app/core/limits.py](../app/core/limits.py)): each visitor gets a private space with a random
+  ID inside the signed token, and a daily number of questions.
+
 ### A full example
 
 Ayesha (Sales) asks: *"What is the maximum discount I can give without approval?"*
@@ -570,7 +592,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 204 checks in about a minute. They are the project's safety net: after any change,
+`pytest` runs 260 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -588,6 +610,8 @@ they show whether something broke.
 | [test_profiles.py](../tests/test_profiles.py)   | A profile is built only from the team's own open, current text, with no secret codes; points with invented quotes are removed; an approved profile is not overwritten (fake AI, so free) |
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
+| [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
+| [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
@@ -603,12 +627,13 @@ passed the team check, which `test_rerank.py` proves.
 | Folder                                          | What's inside                                                                            |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [app/core/](../app/core/)                       | Settings (`config.py` reads `.env`), database tables (`database.py`), demo users (`seed.py`), passwords and tokens (`auth.py`)                   |
-| [app/api/](../app/api/)                         | The web endpoints: login, chat and upload                                                        |
+| [app/api/](../app/api/)                         | The web endpoints: login, chat, voice, documents, gaps, requests, profile                                                        |
 | [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer, uploads                                                       |
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
-| [app/rag/](../app/rag/)                         | Stage B: `answer_question`, the prompt and the fallback                                  |
+| [app/rag/](../app/rag/)                         | Stage B: the prompt, the fallback, and the website features built around the answer                                  |
 | [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage, extraction, approval, prompt section                                |
 | `app/agents/`, `app/security/`                  | Empty placeholders for later phases (LangGraph agents, security guards)                  |
+| [frontend/](../frontend/)                       | The website (React)                                                                      |
 | [baselines/](../baselines/)                     | The two comparison systems: Generic LLM and Instructed RAG                               |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |
 | [eval/](../eval/)                               | Exam runner, judge, secret-code planter, question sets and saved results (never indexed) |
@@ -637,6 +662,9 @@ shows the empty template.
 | `DEMO_PASSWORD`                        | Starting password of the six demo users                                                         |
 | `LANGSMITH_*`                          | **LangSmith** records every AI call (prompt, answer, time) on a website, for debugging |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The PostgreSQL connection |
+| `TRANSCRIBE_MODEL`                     | The model that turns a spoken question into text                                       |
+| `DEMO_LOGIN`                           | `true` on the public site: enter without a password, private space per visitor, no uploads |
+| `LIMIT_SPACE`, `LIMIT_ADDRESS`, `LIMIT_SITE` | Paid questions per day on the public site: per visitor, per network, in total    |
 | `CHROMA_DIR`                           | Where the database is stored                                                           |
 | `RETRIEVAL_RERANK`                     | `true` (default): the AI reorders the 20 best hits and keeps 10; `false`: search order  |
 | `RETRIEVAL_HYBRID`                     | `true` (default): keyword + meaning search; `false`: meaning search only               |
@@ -656,7 +684,9 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | Rebuild the database after a document change        | `python -m app.ingestion.indexer --reset`                    |
 | Re-plant secret codes after editing a document      | `python -m eval.plant_codes`, then rebuild the database      |
 | Run all tests                                       | `pytest`                                                     |
-| Start the API, then open http://127.0.0.1:8000/docs | `uvicorn app.main:app --reload`                              |
+| Build the website (once, and after changing it)     | `cd frontend; npm install; npm run build; cd ..`             |
+| Start everything, then open http://127.0.0.1:8000/  | `uvicorn app.main:app --reload`                              |
+| Prepare Compare, Then and now, Conflicts (once)     | `python -m app.rag.insights`                                 |
 | Ask 5 sample questions per team in the terminal     | `python -m app.rag.chain`                                    |
 | Draft the team profiles (3 AI calls)                | `python -m app.profiles.builder`                             |
 | Save the reviewed profiles as approved (free)       | `python -m app.profiles.approve`                             |
@@ -678,10 +708,10 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | Dec (done)      | Comparison systems                      | Done Dec 26, now frozen: no documents 0%, all teams in one box 73%, TeamMind 88% correct |
 | Dec (done)      | Team profiles                           | Built, reviewed and approved Dec 25. They can go into the prompt but stay off: they won 6, then 9 of 15 blind style comparisons, and the target was 10 |
 | Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
-| Jan 1–15 (next) | Volume 1: a public website              | Screen designs first, then a login and chat page, put online with usage limits, uploads off and only the fictional data |
-| Jan             | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, with chat memory (PostgreSQL) |
+| Dec (built)     | Volume 1: a public website              | Built Dec 26 with chats, voice, Compare and more. Still to do: put it online at New Year, with usage limits, uploads off and only the fictional data |
+| Jan             | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, using the saved chats |
 | Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |
-| Mar             | Cross-team questions, security, more pages | Teams ask each other safe questions; prompt-injection guards; Documents, Profile and Approvals pages on the website |
+| Mar             | Supervisor and security                 | A supervisor that sends work to the right team agent; prompt-injection guards; an Approvals page for agent actions |
 | Apr–May        | Final evaluation and thesis             | Hidden test set, Opus judge, charts, demo video                                                                               |
 
 Every design decision, with its date and reason, is logged in [DECISIONS.md](../DECISIONS.md).

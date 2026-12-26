@@ -1,0 +1,86 @@
+/* Additions to the approved design for the real app. */
+#root { height: 100% }
+.link { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; font-weight: 500 }
+.link:disabled { opacity: .5 }
+.start { margin-top: 22px }
+.after { margin-top: 16px }
+.problem, [role=alert] { margin-top: 12px; color: #ffd2c4; font-weight: 500 }
+select { width: auto; min-height: 44px }
+.new select { width: 100% }
+.new .btn { min-height: 48px }
+.btn[aria-pressed=true] { background: var(--c); border-color: var(--c); color: #14100c; font-weight: 600 }
+
+/* opening scene */
+#rooms { height: 100%; position: relative; overflow: hidden }
+#rooms canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation }
+#rooms header { position: absolute; top: 0; left: 0; right: 0; padding: 20px clamp(16px, 3vw, 40px); transition: opacity .5s, transform .7s; pointer-events: none }
+#rooms header.off { opacity: 0; transform: translateY(-14px); visibility: hidden; transition: opacity .5s, transform .7s, visibility 0s .5s }
+#rooms h1 { margin-top: 22px; font-size: clamp(32px, 3.5vw, 60px); line-height: 1.03 }
+#rooms header p:not(.brand) { margin-top: 12px; font-size: 17px; color: #d3d4d8 }
+#rooms nav { all: unset }
+#rooms footer { position: absolute; left: clamp(16px, 3vw, 40px); bottom: 12px; font-size: 14px; color: #b4b6bd }
+.tag { position: fixed; z-index: 2; left: 0; top: 0; min-height: 48px; padding: 6px 18px; border-radius: 26px; background: rgba(12, 13, 17, .72); border: 1px solid var(--c); text-align: center; white-space: nowrap; transition: opacity .35s, background .25s, color .25s; will-change: transform }
+.tag b { display: block; font-size: 17px; line-height: 1.25; font-weight: 600 }
+.tag span { font-size: 14px; color: #b4b6bd }
+.tag:hover, .tag.on { background: var(--c); color: #0b0c10 }
+.tag:hover span, .tag.on span { color: #0b0c10 }
+.tag.off { opacity: 0; pointer-events: none; visibility: hidden }
+#who { padding: 22px 26px 12px; border-radius: 18px; background: rgba(14, 15, 20, .9); border: 1px solid var(--line); animation: rise .6s .9s both cubic-bezier(.2, .8, .2, 1) }
+#rooms #who { position: absolute; z-index: 3; left: 50%; bottom: 56px; translate: -50%; width: min(620px, calc(100% - 32px)) }
+#in #who { margin: 0 clamp(16px, 4vw, 56px); align-self: start; max-width: 620px }
+#who .row { margin-top: 16px }
+#who .btn { flex: 1; min-width: 150px; min-height: 52px }
+#who .btn:not(.go):hover { background: var(--c); color: #14100c }
+#who .f { flex: 1 1 170px; width: auto }
+
+/* chat */
+.qa .a > * + * { margin-top: 12px }
+.qa .a ul, .qa .a ol { padding-left: 22px }
+.qa .a ul { list-style: disc } .qa .a ol { list-style: decimal }
+.qa .a li + li { margin-top: 6px }
+.qa .a h3 { font-size: 21px }
+.answer-table { overflow-x: auto; font-size: 16px }
+.answer-table td { padding: 10px 14px; height: auto }
+.waiting { margin-top: 14px; color: var(--mut) }
+.waiting .think { margin-top: 12px }
+.wrong { display: flex; gap: 8px; margin-top: 12px; max-width: 620px }
+.past { position: relative; z-index: 2; margin-bottom: 14px }
+.past .row { gap: 22px }
+.past ul { max-height: 320px; overflow: auto; margin-top: 6px; max-width: 620px; background: rgba(8, 8, 11, .8) }
+.past li { display: flex; align-items: center; border-top: 1px solid var(--line) }
+.past li:first-child { border: 0 }
+.past li.mut { padding: 14px 18px }
+.past li button:first-child { flex: 1; min-height: 48px; padding: 8px 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.past li button:hover { background: rgba(246, 243, 236, .09) }
+.past .x { flex: none; width: 48px; min-height: 48px; text-align: center; font-size: 20px }
+form.bar { align-items: end }
+form.bar textarea { flex: 1; min-height: 46px; max-height: 160px; field-sizing: content; padding: 11px 14px; background: none; border: 0; outline: 0; resize: none }
+form.bar textarea::placeholder { color: var(--mut) }
+form.bar .btn { min-height: 46px }
+form.bar.live { border-color: var(--c); box-shadow: 0 0 34px 2px color-mix(in srgb, var(--c) 45%, transparent) }
+.mic { min-width: 48px; padding: 0 13px }
+
+/* papers and pages */
+.paper .passage { font-size: 16px; line-height: 1.65 }
+.paper .passage mark { font-size: inherit }
+.paper.full { max-width: 780px; padding: 34px clamp(20px, 4vw, 46px) 44px; margin-top: 6px }
+.paper.full h4 { margin-top: 24px; font-size: 18px }
+.paper.full p + p { margin-top: 8px }
+.docs .title { min-height: 32px; font-weight: 600 }
+.docs .title:hover { text-decoration: underline; text-underline-offset: 3px }
+#val.long { font-size: clamp(32px, 4.2vw, 58px); line-height: 1.06 }
+.stops button { padding-right: 12px }
+.reply b { display: block; font-size: 20px; margin-top: 14px }
+.proof { max-width: 520px; margin-top: 18px }
+.second { margin-top: 52px }
+.new.wish { grid-template-columns: minmax(0, 1fr) auto }
+.two + .new { margin-top: 28px }
+
+@media (max-width: 1080px) { .two .paper { order: -1 } .new.wish { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 820px) {
+  .qa .row .btn { padding: 0 14px; font-size: 15px }
+  .answer-table table, .answer-table td { display: revert } .answer-table tr { display: table-row } .answer-table tbody { display: table-row-group } .answer-table thead { display: table-header-group }
+  #rooms h1 { margin-top: 12px } #rooms header p:not(.brand) { font-size: 16px; margin-top: 8px }
+  #rooms #who { bottom: 48px; padding: 18px 18px 8px }
+}
+@media (min-width: 1081px) { .two > .paper { position: sticky; top: 0; max-height: calc(100vh - 80px); overflow: auto } }

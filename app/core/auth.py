@@ -4,11 +4,13 @@ team_id always comes from the user's database row, never from the client. Passwo
 stored only as Argon2 hashes, which cannot be turned back into the password.
 """
 
+import re
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from pwdlib import PasswordHash
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.database import UserRow, get_session
@@ -24,6 +26,21 @@ class User(BaseModel):
     user_id: str
     name: str
     team_id: str
+    # "main" for normal logins; a random ID for one visitor of the public demo. Signed in the token.
+    space: str = Field(default="main", exclude=True)
+
+    @property
+    def owner(self) -> str:
+        """Who private things (chats, preferences) belong to."""
+        return f"{self.space}:{self.user_id}"
+
+    @property
+    def is_visitor(self) -> bool:
+        return self.space != "main"
+
+
+def new_space() -> str:
+    return "v" + secrets.token_hex(12)
 
 
 class InvalidToken(Exception):
@@ -55,6 +72,7 @@ def create_access_token(user: User) -> str:
     payload = {
         "sub": user.user_id,
         "team_id": user.team_id,
+        "space": user.space,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
@@ -74,4 +92,7 @@ def user_from_token(token: str) -> User:
     # The team in the token must still match the user's team in the database.
     if found is None or payload.get("team_id") != found[0].team_id:
         raise InvalidToken("Unknown user or team mismatch")
-    return found[0]
+    space = payload.get("space", "main")
+    if space != "main" and not re.fullmatch(r"v[0-9a-f]{24}", str(space)):
+        raise InvalidToken("Unknown space")
+    return found[0].model_copy(update={"space": space})

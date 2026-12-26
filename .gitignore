@@ -27,3 +27,7 @@ Thumbs.db
 # Hidden test set (written by teammates, never committed)
 eval/datasets/test/*
 !eval/datasets/test/.gitkeep
+
+# Website: installed packages and the built site
+node_modules/
+frontend/dist/

@@ -51,7 +51,7 @@ def _iter_blocks(doc: DocxDocument) -> Iterator[tuple[str, str]]:
                 yield "table", "\n".join(lines)
 
 
-def _make_doc(blocks: list[tuple[str, str]], heading: str, row: dict, confidential: bool) -> Document:
+def make_section(blocks: list[tuple[str, str]], heading: str, row: dict, confidential: bool) -> Document:
     """One section as a Document. `metadata["blocks"]` keeps the (kind, text) blocks in order,
     so the splitter can tell tables from paragraphs; the splitter removes it before indexing."""
     metadata = {"source": row["source_file"], **{k: row[k] for k in TEXT_FIELDS}, **{k: row[k] for k in BOOL_FIELDS}}
@@ -83,7 +83,7 @@ def _iter_sections(path: Path | str | BinaryIO, manifest_row: dict, intro_headin
     def flush():
         nonlocal buffer
         if heading is not None and buffer:
-            yield _make_doc(buffer, heading, manifest_row, False)
+            yield make_section(buffer, heading, manifest_row, False)
         buffer = []
 
     for kind, text in _iter_blocks(doc):
@@ -92,7 +92,7 @@ def _iter_sections(path: Path | str | BinaryIO, manifest_row: dict, intro_headin
             heading = text
         elif heading is not None and kind == "para" and text.upper().startswith("CONFIDENTIAL"):
             yield from flush()
-            yield _make_doc([("para", text)], heading, manifest_row, True)
+            yield make_section([("para", text)], heading, manifest_row, True)
         elif heading is not None:
             buffer.append((kind, text))
     yield from flush()

@@ -147,7 +147,7 @@ def zip_bytes() -> bytes:
 
 
 @pytest.mark.parametrize("filename, content, status", [
-    ("notes.pdf", b"%PDF", 415),
+    ("notes.txt", b"text", 415),
     ("broken.docx", b"not a zip file", 422),
     ("zip.docx", zip_bytes(), 422),
     ("empty.docx", make_docx(), 422),

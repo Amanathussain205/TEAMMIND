@@ -77,7 +77,7 @@ def extract_profile(team_id: str, documents: dict[str, str]) -> TeamProfile:
     return chain.invoke({"team_name": TEAM_NAMES[team_id], "documents": text})
 
 
-def _normalize(text: str) -> str:
+def normalize(text: str) -> str:
     """Ignore case, spacing and typographic quotes/dashes when comparing a quote with its document."""
     table = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
     return " ".join(text.translate(table).lower().split())
@@ -85,10 +85,10 @@ def _normalize(text: str) -> str:
 
 def is_supported(point: Point | KeyTerm, documents: dict[str, str]) -> bool:
     """True if the quote really is in the named document."""
-    quote = _normalize(point.quote).strip("\"'")
-    titles = {_normalize(title): body for title, body in documents.items()}
-    body = titles.get(_normalize(point.document))
-    return body is not None and len(quote.split()) >= MIN_QUOTE_WORDS and quote in _normalize(body)
+    quote = normalize(point.quote).strip("\"'")
+    titles = {normalize(title): body for title, body in documents.items()}
+    body = titles.get(normalize(point.document))
+    return body is not None and len(quote.split()) >= MIN_QUOTE_WORDS and quote in normalize(body)
 
 
 def verify_profile(profile: TeamProfile, documents: dict[str, str]) -> tuple[TeamProfile, list[Point | KeyTerm]]:

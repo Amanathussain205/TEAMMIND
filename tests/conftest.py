@@ -1,11 +1,21 @@
 """Shared test setup."""
 
+import os
+from functools import lru_cache
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from app.core import database, seed
 from app.core.config import settings
+
+# config.py loads .env over the terminal's values, so tracing must be switched off after that import.
+# Tests would otherwise fill the monthly LangSmith limit with traces nobody reads.
+os.environ["LANGSMITH_TRACING"] = "false"
+
+
+_hash_once = lru_cache(seed.hash_password)
 
 
 @pytest.fixture(autouse=True)
@@ -32,4 +42,11 @@ def test_database(monkeypatch):
 @pytest.fixture
 def demo_users(test_database):
     """The database with its tables and the six demo users."""
+    seed.seed()
+
+
+@pytest.fixture
+def quick_demo_users(test_database, monkeypatch):
+    """The same users for tests that are not about passwords: one slow hash is shared by all of them."""
+    monkeypatch.setattr(seed, "hash_password", _hash_once)
     seed.seed()

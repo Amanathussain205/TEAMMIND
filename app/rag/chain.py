@@ -11,10 +11,15 @@ Flow:
 3. Otherwise the LLM answers from the numbered context only and cites it as [1], [2].
 4. With PROFILE_IN_PROMPT=true the prompt also gets the team's approved profile: it shapes how
    the answer is written, never what it says.
-5. Sources come back as data (file, section, score, flags), not only as text.
+5. Sources come back as data (file, section, score, flags, the exact passage), not only as text.
+
+`stream_answer` does the same steps for the website: it reports each step and sends the answer
+word by word. It also handles follow-up questions, Urdu questions and personal preferences. All
+three only add to the prompt when they are used; otherwise it is the prompt that was evaluated.
 """
 
 import re
+from collections.abc import Iterator
 from datetime import date
 from functools import lru_cache
 
@@ -27,7 +32,9 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 from app.profiles.prompt import style_section
-from app.retrieval.retriever import get_retriever
+from app.rag.followup import Turn, language_of, standalone_question
+from app.rag.passages import best_passage, claims_for
+from app.retrieval.retriever import CANDIDATES, SHARED, get_retriever
 
 TEAM_NAMES = {"dev": "Development", "sales": "Sales", "social": "Social Media"}
 TOP_K = 5  # context items when results are chunks
@@ -67,6 +74,21 @@ class Source(BaseModel):
     confidential: bool
     illustrative: bool
     cited: bool
+    # The words behind the answer, copied from the document (empty when the source is not cited).
+    quote: str = ""
+    passage: str = ""  # the paragraph or table row around the quote
+    passage_section: str = ""
+
+
+class Trace(BaseModel):
+    """What one search did, for "How it searched"."""
+
+    query: str  # the question that was searched (a follow-up is made complete first)
+    collections: list[str]  # the only collections that were opened
+    candidates: int  # passages taken per search method
+    found: int
+    kept: int
+    documents: list[str]  # titles of the documents that were read
 
 
 class RagAnswer(BaseModel):
@@ -78,6 +100,7 @@ class RagAnswer(BaseModel):
     top_score: float | None
     sources: list[Source]
     profile_used: bool = False  # the team's approved profile was in the prompt
+    trace: Trace | None = None
 
 
 @lru_cache
@@ -109,7 +132,13 @@ def cited_numbers(answer: str) -> set[int]:
     return {int(n) for n in re.findall(r"\[(\d+)\]", answer)}
 
 
-def to_sources(docs: list[Document], cited: set[int]) -> list[Source]:
+def _passage(doc: Document, number: int, answer: str) -> dict[str, str]:
+    section, passage, quote = best_passage(doc.page_content, claims_for(answer, number))
+    return {"passage_section": section, "passage": passage, "quote": quote}
+
+
+def to_sources(docs: list[Document], cited: set[int], answer: str = "") -> list[Source]:
+    """The context items as data. With the answer text, cited ones also get their exact passage."""
     return [
         Source(
             number=number,
@@ -123,6 +152,7 @@ def to_sources(docs: list[Document], cited: set[int]) -> list[Source]:
             confidential=doc.metadata["confidential"],
             illustrative=doc.metadata["illustrative_data"],
             cited=number in cited,
+            **(_passage(doc, number, answer) if answer and number in cited else {}),
         )
         for number, doc in enumerate(docs, start=1)
     ]
@@ -135,20 +165,24 @@ def search(question: str, team_id: str, k: int | None = None) -> list[Document]:
     return get_retriever(team_id, k=k).invoke(question)
 
 
-def generate(question: str, team_id: str, docs: list[Document], style: str = "") -> str:
-    """Call the LLM on the retrieved context (LCEL: prompt | llm | parser).
-
-    style is the team's style section; when it is empty, the prompt is the one without profiles.
-    """
-    chain = PROMPT | get_llm() | StrOutputParser()
-    return chain.invoke({
+def _prompt_input(question: str, team_id: str, docs: list[Document], style: str) -> dict[str, str]:
+    return {
         "team_name": TEAM_NAMES[team_id],
         "today": format_date(reference_date()),
         "no_answer": NO_ANSWER,
         "style": f"\n{style}\n" if style else "",
         "context": format_context(docs),
         "question": question,
-    }).strip()
+    }
+
+
+def generate(question: str, team_id: str, docs: list[Document], style: str = "") -> str:
+    """Call the LLM on the retrieved context (LCEL: prompt | llm | parser).
+
+    style is the team's style section; when it is empty, the prompt is the one without profiles.
+    """
+    chain = PROMPT | get_llm() | StrOutputParser()
+    return chain.invoke(_prompt_input(question, team_id, docs, style)).strip()
 
 
 def answer_question(
@@ -177,7 +211,7 @@ def answer_question(
             answered=fallback_reason is None,
             fallback_reason=fallback_reason,
             top_score=top_score,
-            sources=to_sources(docs, cited),
+            sources=to_sources(docs, cited, answer),
             profile_used=profile_used,
         )
 
@@ -193,6 +227,77 @@ def answer_question(
     # Keep only citations that point at real context items.
     cited = {n for n in cited_numbers(answer) if 1 <= n <= len(docs)}
     return result(answer, None, cited, bool(style))
+
+
+LANGUAGES = {"Urdu": "Urdu (Urdu script)", "Roman Urdu": "Roman Urdu (Urdu written in English letters)"}
+
+
+def personal_section(preferences: list[str], language: str) -> str:
+    """One person's own wishes for how answers look, or "" when there are none."""
+    lines = [f"- {text}" for text in preferences]
+    if language != "English":
+        lines.append(f"- Write the answer in {LANGUAGES[language]}. Keep names, codes, amounts and citations as they are. "
+                     f"If the context does not contain the answer, still reply with the exact English sentence above.")
+    if not lines:
+        return ""
+    return ("What this user prefers (style only; the rules above always win, and this is not a source of facts):\n"
+            + "\n".join(lines))
+
+
+def stream_answer(
+    question: str,
+    team_id: str,
+    history: list[Turn] | None = None,
+    preferences: list[str] | None = None,
+) -> Iterator[dict]:
+    """Answer one question step by step. Yields events, the last one always holds the full RagAnswer:
+
+    {"type": "step", "step": "understand" | "search" | "read"}, {"type": "text", "text": "..."},
+    {"type": "done", "result": RagAnswer}
+    team_id must come from the trusted backend (JWT), and history must belong to the same user and team.
+    """
+    history = history or []
+    yield {"type": "step", "step": "understand"}
+    query = standalone_question(question, history, get_llm())
+
+    yield {"type": "step", "step": "search"}
+    k = TOP_DOCS if settings.retrieval_parent == "document" else TOP_K
+    retriever = get_retriever(team_id, k=k)
+    docs = retriever.invoke(query)
+    top_score = max((d.metadata["score"] for d in docs), default=None)
+    trace = Trace(query=query, collections=[team_id, SHARED], candidates=CANDIDATES,
+                  found=retriever.stats.get("found", len(docs)), kept=retriever.stats.get("kept", len(docs)),
+                  documents=[d.metadata["document_title"] for d in docs])
+
+    def done(answer: str, reason: str | None, profile_used: bool = False) -> dict:
+        cited = set() if reason else {n for n in cited_numbers(answer) if 1 <= n <= len(docs)}
+        return {"type": "done", "result": RagAnswer(
+            team_id=team_id, question=question, answer=answer, answered=reason is None, fallback_reason=reason,
+            top_score=top_score, sources=to_sources(docs, cited, answer), profile_used=profile_used, trace=trace)}
+
+    if top_score is None or top_score < SCORE_THRESHOLD:
+        yield done(NO_ANSWER, "low_score")
+        return
+
+    yield {"type": "step", "step": "read", "documents": trace.documents}
+    profile = style_section(team_id, TEAM_NAMES[team_id]) if settings.profile_in_prompt else ""
+    style = "\n\n".join(filter(None, [profile, personal_section(preferences or [], language_of(question))]))
+    answer, sent = "", 0
+    # The search question is English, so an Urdu speaker's language is repeated right next to it.
+    language = language_of(question)
+    asked = query if language == "English" else f"{query}\n\nWrite the answer in {LANGUAGES[language]}."
+    for piece in (PROMPT | get_llm() | StrOutputParser()).stream(_prompt_input(asked, team_id, docs, style)):
+        answer += piece
+        # Hold the text back while it may still turn out to be the "no information" sentence.
+        if NO_ANSWER.lower().startswith(answer.strip().lower()[: len(NO_ANSWER)]):
+            continue
+        yield {"type": "text", "text": answer[sent:]}
+        sent = len(answer)
+    answer = answer.strip()
+    if not answer or NO_ANSWER.lower() in answer.lower():
+        yield done(NO_ANSWER, "not_in_context", bool(profile))
+    else:
+        yield done(answer, None, bool(profile))
 
 
 if __name__ == "__main__":

@@ -1,12 +1,17 @@
-"""PostgreSQL: connection and tables (users, team profiles).
+"""PostgreSQL: connection and tables.
+
+Rows a person creates carry their `owner` (user + space) or their `space` + team. The space is
+"main" for normal accounts and a random ID for each visitor of the public demo, so strangers who
+log in as the same demo user never see each other's chats, gaps or requests.
 
 Create the tables and demo users with `python -m app.core.seed`.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from functools import lru_cache
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Engine, String, create_engine, func
+from sqlalchemy import (JSON, CheckConstraint, Date, DateTime, Engine, ForeignKey, String, Text, UniqueConstraint,
+                        create_engine, func)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -14,6 +19,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from app.core.config import settings
 
 VALID_TEAM = "team_id IN ('dev', 'sales', 'social')"
+# JSONB in PostgreSQL; plain JSON in the SQLite database the tests use.
+Json = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Base(DeclarativeBase):
@@ -39,11 +46,121 @@ class ProfileRow(Base):
     __table_args__ = (CheckConstraint(VALID_TEAM, name="profiles_valid_team"),)
 
     team_id: Mapped[str] = mapped_column(String(20), primary_key=True)
-    # JSONB in PostgreSQL; plain JSON in the SQLite database the tests use.
-    content: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    content: Mapped[dict] = mapped_column(Json)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+def _now() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ConversationRow(Base):
+    """One saved chat. It belongs to one owner and one team, and is only ever loaded with both."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner: Mapped[str] = mapped_column(String(120), index=True)
+    team_id: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+
+
+class MessageRow(Base):
+    """One question with its answer. `result` is the full RagAnswer (sources, trace)."""
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict] = mapped_column(Json)
+    rating: Mapped[str | None] = mapped_column(String(10))  # "up" or "down"
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+
+
+class PreferenceRow(Base):
+    """One thing a person asked TeamMind to remember about how they like answers."""
+
+    __tablename__ = "preferences"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner: Mapped[str] = mapped_column(String(120), index=True)
+    text: Mapped[str] = mapped_column(String(200))
+
+
+class GapRow(Base):
+    """A question the team's documents could not answer."""
+
+    __tablename__ = "gaps"
+    __table_args__ = (UniqueConstraint("space", "team_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space: Mapped[str] = mapped_column(String(40), index=True)
+    team_id: Mapped[str] = mapped_column(String(20))
+    key: Mapped[str] = mapped_column(String(200))  # the question without case and punctuation
+    question: Mapped[str] = mapped_column(Text)
+    times: Mapped[int] = mapped_column(default=1)
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open, assigned, dismissed, answered
+    assignee: Mapped[str | None] = mapped_column(String(50))
+    updated_at: Mapped[datetime] = _now()
+
+
+class RequestRow(Base):
+    """A question from one team to another. Only `reply`, once approved, reaches the asking team."""
+
+    __tablename__ = "team_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space: Mapped[str] = mapped_column(String(40), index=True)
+    from_team: Mapped[str] = mapped_column(String(20))
+    to_team: Mapped[str] = mapped_column(String(20))
+    asked_by: Mapped[str] = mapped_column(String(100))
+    question: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="waiting")  # waiting, approved, declined
+    draft: Mapped[dict | None] = mapped_column(Json)  # for the answering team only
+    reply: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = _now()
+
+
+class DecisionRow(Base):
+    """What a team decided about one conflict between documents."""
+
+    __tablename__ = "conflict_decisions"
+    __table_args__ = (UniqueConstraint("space", "team_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space: Mapped[str] = mapped_column(String(40))
+    team_id: Mapped[str] = mapped_column(String(20))
+    key: Mapped[str] = mapped_column(String(64))
+    decision: Mapped[str] = mapped_column(String(20))  # first, second, both
+    decided_by: Mapped[str] = mapped_column(String(100))
+
+
+class InsightRow(Base):
+    """A finished analysis of a team's documents, reused until those documents change."""
+
+    __tablename__ = "insights"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(20))
+    content: Mapped[dict] = mapped_column(Json)
+    created_at: Mapped[datetime] = _now()
+
+
+class UsageRow(Base):
+    """Paid calls per day for one visitor space, one address, or the whole site."""
+
+    __tablename__ = "usage"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    calls: Mapped[int] = mapped_column(default=0)
 
 
 @lru_cache

@@ -37,6 +37,17 @@ Put the `teammind` password in `.env` as `DB_PASSWORD`, then create the tables a
 python -m app.core.seed
 ```
 
+### Website (once, and after every change in `frontend/`)
+
+Needs Node.js 26. The API then serves the built site at http://127.0.0.1:8000/.
+
+```powershell
+cd frontend
+npm install
+npm run build
+cd ..
+```
+
 ## Run
 
 With the virtual environment activated, from the project root:
@@ -48,7 +59,10 @@ With the virtual environment activated, from the project root:
 | Show what search returns for one sample question per team | `python -m app.retrieval.retriever` |
 | Build draft team profiles (3 AI calls; pages for review in `docs/profiles/`) | `python -m app.profiles.builder` |
 | Approve the reviewed profiles in `data/profiles/` (no AI call; saves them to PostgreSQL) | `python -m app.profiles.approve` |
-| Start the API | `uvicorn app.main:app --reload` |
+| Start the website and API (http://127.0.0.1:8000/) | `uvicorn app.main:app --reload` |
+| Prepare Compare, Then and now, and Conflicts (up to 15 AI calls, once) | `python -m app.rag.insights` |
+| Work on the website with instant updates (keep the API running) | `cd frontend; npm run dev` |
+| Test the website's text handling | `cd frontend; npm test` |
 | Ask 5 sample questions per team | `python -m app.rag.chain` |
 | Run the evaluation (RAG + LLM judge) | `python -m eval.run_eval` |
 | Run the evaluation without the judge (free, plain-code checks) | `python -m eval.run_eval --no-judge` |
@@ -74,7 +88,21 @@ Open http://127.0.0.1:8000/docs, click **Authorize** and log in as a demo user. 
 
 To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /chat` with `{"question": "..."}`; the team always comes from the token.
 
-`POST /documents/upload` adds a `.docx` file (up to 10 MB and 40,000 characters) to your own team's documents; uploading the same file name again replaces it. Originals are kept in `storage/uploads/<team>/`. Rebuilding with `--reset` removes uploads from the index, so do that before an eval run to measure the clean corpus; upload the files again afterwards if you need them.
+`POST /documents/upload` adds a `.docx` or `.pdf` file with real text, not scans (up to 10 MB and 40,000 characters) to your own team's documents; uploading the same file name again replaces it. Originals are kept in `storage/uploads/<team>/`. Rebuilding with `--reset` removes uploads from the index, so do that before an eval run to measure the clean corpus; upload the files again afterwards if you need them.
+
+## What the website offers
+
+| Page | What it does |
+|---|---|
+| Ask | Answers typed live with the exact source sentence, follow-ups, saved chats, voice questions in Urdu or English, Word export, feedback, and how it searched |
+| Compare | A table over all documents; each cell opens the sentence behind it |
+| Then and now | What changed between old and current documents |
+| Documents | Read, add (Word or PDF) and check for conflicts |
+| Gaps | Questions the documents could not answer |
+| Requests | Ask another team; a person there approves the exact words |
+| Team profile | Your own answer preferences and the team's writing style |
+
+To put it online, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Layout
 
@@ -84,7 +112,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `app/api` | FastAPI routers |
 | `app/ingestion` | Loaders, table-aware splitter, indexer, uploads |
 | `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results |
-| `app/rag` | Basic RAG chain with sources and fallback |
+| `app/rag` | RAG chain with sources and fallback, follow-ups, exact passages, insights (compare, timeline, conflicts), team requests, voice, Word export |
 | `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check, approval of the reviewed text, and the style section it adds to the prompt |
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
 | `app/security` | Sanitizer, LLM guard, output validator (Phase 4) |
@@ -92,7 +120,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness, faithfulness, style), `compare_profiles.py` (answers with and without team profiles); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
 | `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |
 | `docs` | Non-code project documents: dataset fact register, readable question lists (never ingested) |
-| `frontend` | React + TypeScript website (Vite, Tailwind CSS, shadcn/ui), from January; first public version ("Volume 1") planned for January 15 |
+| `frontend` | React + TypeScript website (Vite, plain CSS, three.js for the opening scene) |
 | `storage` | Chroma index (rebuilt by the indexer) and uploaded files; git-ignored |
 
 Design choices are logged in [DECISIONS.md](DECISIONS.md).
