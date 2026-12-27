@@ -28,7 +28,7 @@ export function Documents() {
     if (date) form.append('document_date', date)
     form.append('old', String(old))
     const added = await post<{ document_title: string; replaced: boolean; left_out: number }>('/documents/upload', form)
-    if (added.left_out) setLeftOut(`${added.document_title} contained ${added.left_out === 1 ? 'a sentence' : `${added.left_out} sentences`} that gave orders to an AI. TeamMind left ${added.left_out === 1 ? 'it' : 'them'} out, so nobody can steer your answers that way. Open the document to see where.`)
+    if (added.left_out) setLeftOut(`${added.document_title} gave orders to an AI in ${added.left_out === 1 ? 'one place' : `${added.left_out} places`}. TeamMind left out that text up to the end of its paragraph, so nobody can steer your answers that way. Open the document to see where, and check that nothing you need is missing.`)
     room.toast(`${added.document_title} ${added.replaced ? 'was updated' : 'was added'}. ${old ? 'Then and now can read it' : 'You can ask about it now'}`)
     await reload()
     setCheck(await get<{ result: Check | null }>('/insights/conflicts'))

@@ -60,6 +60,7 @@ export interface Message {
   result?: Answer
   rating?: 'up' | 'down' | null
   error?: string
+  limited?: boolean // the daily limit is reached, so asking again cannot help
 }
 
 export type StreamEvent =

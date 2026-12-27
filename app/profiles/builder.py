@@ -71,12 +71,13 @@ def extract_profile(team_id: str, documents: dict[str, str]) -> TeamProfile:
     return ask_for_profile(SYSTEM_PROMPT, TeamProfile, TEAM_NAMES[team_id], documents)
 
 
-def ask_for_profile(instructions: str, form: type[Form], team_name: str, documents: dict[str, str]) -> Form:
-    """One LLM call with structured output: the answer always has the shape of `form`."""
+def ask_for_profile(instructions: str, form: type[Form], team_name: str, documents: dict[str, str],
+                    **values: str) -> Form:
+    """One LLM call with structured output: the answer always has the shape of `form`. `values` fill in the instructions."""
     llm = init_chat_model(settings.llm_model, model_provider="openai", api_key=settings.openai_api_key)
     text = "\n\n".join(f'<document title="{title}">\n{body}\n</document>' for title, body in documents.items())
     prompt = ChatPromptTemplate.from_messages([("system", instructions), ("human", "Team: {team_name}\n\n{documents}")])
-    return (prompt | llm.with_structured_output(form)).invoke({"team_name": team_name, "documents": text})
+    return (prompt | llm.with_structured_output(form)).invoke({"team_name": team_name, "documents": text, **values})
 
 
 def normalize(text: str) -> str:

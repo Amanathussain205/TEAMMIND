@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { AnswerText } from '../AnswerText'
-import { askQuestion, downloadWord, get, post } from '../api'
+import { ApiError, askQuestion, downloadWord, get, post } from '../api'
 import { messageOf, useAction, useLoad, useRoom } from '../context'
 import { Icon } from '../icons'
 import { plainText } from '../markdown'
@@ -71,7 +71,7 @@ export function Ask({ chat, setChat, asked, onAsked }: {
       }
       if (!finished) update({ error: 'The answer was cut off. Please ask again.' })
     } catch (error) {
-      if (!control.signal.aborted) update({ error: messageOf(error) })
+      if (!control.signal.aborted) update({ error: messageOf(error), limited: error instanceof ApiError && error.status === 429 })
     } finally {
       if (running.current === control) running.current = null
     }
@@ -215,7 +215,7 @@ function Exchange({ message, source, newest, onAsk, onSource, onRate }: {
       <p className="u" dir="auto">{message.question}</p>
       {message.text && <AnswerText text={message.text} sources={result?.sources ?? []} open={source} onOpen={onSource} />}
       {message.error && <p className="problem" role="alert">{message.error}</p>}
-      {message.error && newest && <button className="btn after" onClick={() => onAsk(message.question)}>Ask again</button>}
+      {message.error && !message.limited && newest && <button className="btn after" onClick={() => onAsk(message.question)}>Ask again</button>}
       {!result && !message.error && <div className="waiting" role="status">{!message.text && (message.reading?.length ? `Reading ${message.reading.join(', ')}` : STEPS[message.step ?? 'understand'])}<div className="think" /></div>}
       {result && (
         <>

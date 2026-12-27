@@ -40,8 +40,8 @@ def public_site(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "demo_login", True)
     seen = {}
 
-    def fake(instructions, form, team_name, documents):
-        seen.update(documents=documents, team=team_name)
+    def fake(instructions, form, team_name, documents, approved=""):
+        seen.update(documents=documents, team=team_name, approved=approved)
         return profile(goals=[GOOD, INVENTED], key_terms=[KeyTerm(term="Naan-o", meaning="The daily bread", document="Guide",
                                                                  quote="The baker decides on every")])
 
@@ -105,7 +105,7 @@ def test_other_teams_and_organizations_see_nothing(boss):
 def test_versions_are_kept_and_an_old_one_can_come_back(boss):
     client.post("/team-profile/draft", headers=boss)
     approve(boss)
-    client.post("/team-profile/draft", headers=boss)
+    client.post("/team-profile/versions/1/draft", headers=boss)
     changed = show(boss)["draft"]["content"]
     changed["goals"][0]["text"] = "Make every guest smile"
     assert client.put("/team-profile/draft", json=changed, headers=boss).status_code == 200
@@ -120,6 +120,33 @@ def test_versions_are_kept_and_an_old_one_can_come_back(boss):
     with get_session() as session:
         lines = session.scalars(select(AuditRow.action).where(AuditRow.team_id == "sales")).all()
     assert sum("approved version" in line for line in lines) == 2 and any("deleted the draft" in line for line in lines)
+
+
+def test_a_later_draft_keeps_what_the_lead_approved(boss, public_site, monkeypatch):
+    content = client.post("/team-profile/draft", headers=boss).json()["draft"]["content"]
+    content["goals"][0]["text"] = "Make every guest smile"
+    content["policies"] = [{"text": "Always greet first", "document": "", "quote": ""}]
+    approve(boss, content)
+    again = profile(goals=[Point(text="make every guest  SMILE", document="Guide", quote=GOOD.quote)])
+    monkeypatch.setattr(live, "ask_for_profile", lambda *args, **values: again)
+    nothing = client.post("/team-profile/draft", headers=boss)
+    assert nothing.status_code == 409 and "nothing to add" in nothing.json()["detail"] and show(boss)["draft"] is None
+
+    def adds(*args, approved):
+        public_site["approved"] = approved
+        return profile(policies=[Point(text="The baker decides on recipes", document="Guide", quote="The baker decides on every")])
+
+    monkeypatch.setattr(live, "ask_for_profile", adds)
+    draft = client.post("/team-profile/draft", headers=boss).json()["draft"]["content"]
+    assert [p["text"] for p in draft["goals"]] == ["Make every guest smile"]
+    assert [p["text"] for p in draft["policies"]] == ["Always greet first", "The baker decides on recipes"]
+    assert "Make every guest smile" in public_site["approved"] and "Always greet first" in public_site["approved"]
+
+
+def test_the_instructions_have_exactly_one_gap(boss):
+    """A stray brace in the instructions would break the paid call, and the fake would hide it."""
+    from langchain_core.prompts import ChatPromptTemplate
+    assert ChatPromptTemplate.from_messages([("system", live.LIVE_PROMPT)]).input_variables == ["approved"]
 
 
 def test_nobody_can_invent_a_source_or_save_an_empty_point(boss):

@@ -42,7 +42,7 @@ export function TeamPage() {
           onYes: () => { act(() => takeBack<LiveProfile>('/team-profile/draft'), 'The draft was deleted') } })} />}
 
       {!draft && lead && <div className="row note"><button className="btn go" disabled={busy} onClick={build}>{approved ? 'Draft a new version' : 'Draft our team profile'}</button>
-        <span className="mut sm">The AI reads your team’s documents, without confidential parts. Counts as {ANALYSIS_COST} questions.</span></div>}
+        <span className="mut sm">{approved ? 'Your approved points stay. The AI adds what is missing.' : 'The AI reads your team’s documents, without confidential parts.'} Counts as {ANALYSIS_COST} questions.</span></div>}
       {building && <div className="waiting" role="status">Reading your documents. This can take a minute<div className="think" /></div>}
       {!approved && !lead && <p className="lead">Your team has no approved profile yet. Your team lead can make one here.</p>}
 
@@ -62,7 +62,7 @@ export function TeamPage() {
 }
 
 const Source = ({ point }: { point: LivePoint }) =>
-  <p className="mut">{point.quote ? <>{point.document}: “{point.quote}”</> : 'No source in your documents'}</p>
+  <p className="mut">{point.quote ? <>{point.document}: “{point.quote}”</> : 'Without a quote from your documents'}</p>
 
 /** The lead corrects the draft here. Nothing counts until it is approved. */
 function Editor({ draft, sections, busy, onSave, onApprove, onDiscard }: {

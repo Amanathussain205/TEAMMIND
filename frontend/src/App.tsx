@@ -34,7 +34,7 @@ export function App() {
   const [note, setNote] = useState('')
   const become = useCallback((user: User) => setWho(now => now && { ...now, user }), [])
 
-  useEffect(() => session.onEnd(() => { setWho(null); setNote('Your visit has ended. Please sign in again.') }), [])
+  useEffect(() => session.onEnd(() => { setWho(null); setNote('Your visit has ended, or an admin changed your team. Please sign in again.') }), [])
   useEffect(() => { // a reload keeps you in your room
     if (!session.token) return
     Promise.all([get<User>('/auth/me'), get<{ accounts: boolean }>('/auth/options')])
@@ -126,7 +126,7 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
               </button>
             ))}
             <div id="recent"><ChatList current={chat.id} started={chat.messages.length > 0} /></div>
-            <div id="me"><b>{user.name}</b><span className="mut sm">{team.name} team{user.organization && <><br />{user.organization}</>}</span><button onClick={() => onLeave()}>Sign out</button></div>
+            <div id="me"><b>{user.name}</b><span className="mut sm">{team.name} team{user.organization && <><br /><span className="my-org">{user.organization}</span></>}</span><button onClick={() => onLeave()}>Sign out</button></div>
           </nav>
           <main id="main" ref={main} tabIndex={-1} className={view === 'ask' ? 'ask' : ''}>
             {view === 'ask' && <Ask key={chatKey} chat={chat} setChat={setChat} asked={asked} onAsked={() => setAsked('')} />}
