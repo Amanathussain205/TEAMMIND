@@ -49,8 +49,10 @@ def test_a_browser_never_keeps_an_old_page_after_an_update(tmp_path):
     browser = TestClient(Website(directory=tmp_path, html=True))
     page, script = browser.get("/"), browser.get("/assets/app-1.js")
     publish("index.html", "script-new")
-    again = browser.get("/", headers={"If-None-Match": page.headers["etag"], "If-Modified-Since": page.headers["last-modified"]})
+    again = browser.get("/", headers={"If-None-Match": page.headers["etag"], "If-Modified-Since": "Sat, 20 Oct 2018 01:46:40 GMT"})
     assert (again.status_code, again.text) == (200, "script-new")
+    # The host answers "not changed" by itself when these stay the same.
+    assert again.headers["etag"] != page.headers["etag"] and "last-modified" not in again.headers
     assert browser.get("/assets/app-1.js", headers={"If-None-Match": script.headers["etag"]}).status_code == 304
 
 

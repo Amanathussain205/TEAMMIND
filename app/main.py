@@ -4,6 +4,7 @@ Run from the project root:  uvicorn app.main:app --reload
 Interactive docs:           http://127.0.0.1:8000/docs
 """
 
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -86,16 +87,22 @@ def health() -> dict[str, str]:
 
 
 class Website(StaticFiles):
-    """Tells a browser "you already have this" only for files in assets/, whose names change with their content.
+    """Marks each page with a fingerprint (ETag) of its content, so a browser notices every update.
 
-    Everything else is always sent in full. The host gives every file the same date, so a new index.html of
-    the same length looks unchanged. A browser would keep the old page, whose scripts are gone: a white screen.
+    The usual mark is made of a file's date and length. The host gives every file the same date, so a new
+    index.html of the same length looked unchanged. Browsers kept the old page, whose scripts were gone: a
+    white screen. The host also compares the mark itself, so the mark must be right, not only our answer.
+    Files in assets/ do not need this: their names change with their content.
     """
 
     def file_response(self, full_path, stat_result, scope, status_code=200):
         if Path(full_path).parent.name == "assets":
             return super().file_response(full_path, stat_result, scope, status_code)
-        return FileResponse(full_path, status_code, headers={"Cache-Control": "no-cache"}, stat_result=stat_result)
+        mark = hashlib.sha256(Path(full_path).read_bytes()).hexdigest()[:32]
+        response = FileResponse(full_path, status_code, headers={"Cache-Control": "no-cache", "ETag": f'"{mark}"'},
+                                stat_result=stat_result)
+        del response.headers["last-modified"]  # always the same date, so it would say "not changed" again
+        return response
 
 
 # The built website (npm run build in frontend/). Last, so it never hides an API route.
