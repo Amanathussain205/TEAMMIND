@@ -1,8 +1,8 @@
 """Accounts people create themselves on the public site: by email with a code, or with Google.
 
-Each account has its own private space. It starts empty and holds only what its owner adds, so people
-may pick and change their team: every team in the space is their own. In a company with shared
-documents an admin must decide the team. So these accounts exist only while DEMO_LOGIN=true.
+Each new account gets its own organization, as its admin and the lead of its team. The organization's space
+starts empty. It still has one person, so people may pick and change their team: every team in the space is
+their own. These accounts exist only while DEMO_LOGIN=true.
 
 Nobody becomes a user before their email is proven: until then they are only a row in `signups`.
 """
@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import ACCOUNT_PREFIX, User, find_user, hash_password, new_space
 from app.core.config import settings
-from app.core.database import (AccountRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, MessageRow,
-                               PreferenceRow, RequestRow, SignupRow, UserRow, get_session)
+from app.core.database import (LEAD, AccountRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, MessageRow,
+                               OrganizationRow, PreferenceRow, RequestRow, SignupRow, UserRow, get_session)
 from app.core.google import GoogleIdentity
 from app.core.limits import limit_accounts, limit_emails
 from app.core.mail import send_mail
@@ -90,8 +90,10 @@ def _create(session: Session, name: str, email: str, team_id: str, password_hash
     user_id = ACCOUNT_PREFIX + secrets.token_hex(8)
     try:
         session.add(UserRow(user_id=user_id, name=name, team_id=team_id, password_hash=password_hash))
-        session.flush()  # the account row points to the user row
-        session.add(AccountRow(user_id=user_id, email=email, google_sub=google_sub, space=new_space()))
+        space = new_space()
+        session.add(OrganizationRow(space=space, name=f"{name}'s organization"))
+        session.flush()  # the account row points to both
+        session.add(AccountRow(user_id=user_id, email=email, google_sub=google_sub, space=space, role=LEAD, is_admin=True))
         session.commit()
     except IntegrityError as error:
         session.rollback()
@@ -116,7 +118,7 @@ def change_team(user: User, team_id: str) -> User:
 
 
 def delete_account(user: User) -> None:
-    """Delete an account and everything in its private space, all at once or not at all.
+    """Delete an account with its organization and everything in it, all at once or not at all.
 
     Only the daily counters stay. They hold no name, email or text, and are needed to keep the limits.
     """
@@ -137,6 +139,7 @@ def delete_account(user: User) -> None:
             (SignupRow, SignupRow.email == email),
             (AccountRow, AccountRow.user_id == user.user_id),
             (UserRow, UserRow.user_id == user.user_id),
+            (OrganizationRow, OrganizationRow.space == user.space),
         ):
             session.execute(delete(table).where(which).execution_options(synchronize_session=False))
         session.commit()

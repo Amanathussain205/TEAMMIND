@@ -180,8 +180,8 @@ while the server is running, using the same load → split → embed → store s
 - The original file is kept in `storage/uploads/<team>/`. `--reset` clears uploads from the
   database, which gives the exam a clean corpus.
 
-**On the public site** each account has its own private *space*: an empty cupboard that only its owner
-can fill. The pieces go into the PostgreSQL table `document_chunks`
+**On the public site** each organization has its own private *space*: a cupboard that starts empty and that
+only its people can fill. A new account gets its own organization. The pieces go into the PostgreSQL table `document_chunks`
 ([private_store.py](../app/ingestion/private_store.py)) instead of Chroma, because the free host wipes
 its disk at every stop. The search works the same way (meaning + exact words + reranking). The space is read
 from the database for every request, never sent by the browser, and checked again on every piece that comes back.
@@ -219,7 +219,7 @@ How an approved profile reaches an answer is explained in Step 4 of the next sec
 
 There are six demo users, two per team (`bilal` and `hira` in dev, `ayesha` and `kamran` in sales,
 `zara` and `noor` in social), stored in the `users` table of **PostgreSQL**, the project's database
-([app/core/database.py](../app/core/database.py)). `python -m app.core.seed` creates the tables and
+([app/core/database.py](../app/core/database.py)). `python -m app.core.seed` prepares the tables and adds
 these users; they all start with the password `DEMO_PASSWORD` from `.env`.
 
 Passwords are never stored, only their **hash** (Argon2): a scrambled form that cannot be turned
@@ -232,6 +232,25 @@ that says *user = ayesha, team = sales, valid for 8 hours*. It carries a **signa
 server-only secret (`JWT_SECRET`). If anyone changes the team inside the token, the signature
 no longer matches and the server rejects it. The server also checks that the team in the token
 still matches the user's real team in the database, on every request.
+
+**Organizations and roles.** On the public site every account belongs to one organization (table
+`organizations`) and one team. `accounts.role` says what the person is in that team, `member` or `lead`, and
+`accounts.is_admin` says whether they manage the organization's people. The server reads both from the
+database on every request, never from the browser or the token. Someone who creates an account becomes admin of
+their own organization and lead of their team. Inviting other people comes next; until then the roles are
+stored but not used.
+
+**Changing a table.** The tables hold people's accounts and documents, so they cannot be deleted and built
+again. A **migration** is a small numbered script that changes them step by step and keeps the data, like
+renovating a house while people live in it. **Alembic** runs these scripts and notes in the database which one
+was last, so each runs once ([migrations/](../migrations/), [app/core/migrate.py](../app/core/migrate.py)).
+To change a table:
+
+1. Change the class in `database.py`.
+2. `alembic revision --autogenerate -m "what changes" --rev-id 0003` writes a first version of the script. Read and
+   correct it: Alembic sees new tables and columns, but not what should happen to the data.
+3. Run `pytest tests/test_migrations.py`, then `python -m app.core.seed` for your own database.
+4. Run `python -m app.core.prepare_online` for the online one, before the push.
 
 ### Step 2: Ask through the API ([app/main.py](../app/main.py), [app/api/chat.py](../app/api/chat.py))
 
@@ -385,9 +404,9 @@ tells you your food is coming.
 - **Saved chats, gaps, preferences** ([app/api/chat.py](../app/api/chat.py), [app/api/team.py](../app/api/team.py)):
   stored in PostgreSQL. A chat opens only for its owner; everyone else gets "not found".
 - **Public site** ([app/core/accounts.py](../app/core/accounts.py), [app/core/limits.py](../app/core/limits.py)): nobody
-  enters without an account. Each account gets a private space with a random ID and a daily number of questions.
+  enters without an account. Each account gets an organization, whose space has a random ID, and a daily number of questions.
   Every added document has a date and can be marked as an old version: normal answers leave old versions out.
-  Deleting an account removes everything in its space in one step; only the anonymous daily counters stay.
+  Deleting an account removes its organization and everything in it in one step; only the anonymous daily counters stay.
 
 ### A full example
 
@@ -630,6 +649,7 @@ they show whether something broke.
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
 | [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
 | [test_accounts.py](../tests/test_accounts.py) | An account exists only after its emailed code; codes expire and allow five tries; forged Google answers are refused; accounts are private, limited and exist only on the public site |
+| [test_migrations.py](../tests/test_migrations.py) | The migrations build exactly the tables the code expects; an old account becomes admin of its own organization and keeps its documents; a new person starts without power |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |
 | [test_deploy.py](../tests/test_deploy.py) | The demo company is not in the public package or on the website; the online preparation refuses the local database, removes only the demo company and asks first (free) |
@@ -647,7 +667,7 @@ passed the team check, which `test_rerank.py` proves.
 
 | Folder                                          | What's inside                                                                            |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [app/core/](../app/core/)                       | Settings (`config.py` reads `.env`), database tables (`database.py`), demo users (`seed.py`), passwords and tokens (`auth.py`)                   |
+| [app/core/](../app/core/)                       | Settings (`config.py` reads `.env`), database tables (`database.py`) and their updates (`migrate.py`), demo users (`seed.py`), passwords and tokens (`auth.py`)                   |
 | [app/api/](../app/api/)                         | The web endpoints: login, chat, voice, documents, gaps, requests, profile                                                        |
 | [app/ingestion/](../app/ingestion/)             | Stage A: loader, splitter, indexer, uploads                                                       |
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
@@ -660,6 +680,7 @@ passed the team check, which `test_rerank.py` proves.
 | [deploy/](../deploy/), `Dockerfile.vercel`       | What the public site needs: the recipe that builds the app into one package. Steps: [DEPLOY.md](DEPLOY.md) |
 | [eval/](../eval/)                               | Exam runner, judge, secret-code planter, question sets and saved results (never indexed) |
 | [docs/](./)                                     | This guide, the readable question lists, the fact register (never indexed)               |
+| [migrations/](../migrations/), `alembic.ini`     | Numbered scripts that change the database's tables without losing data (Alembic)           |
 | [tests/](../tests/)                             | Automatic tests                                                                          |
 | `storage/`                                      | The Chroma database (rebuilt by the indexer) and uploaded files; not in git                                 |
 
@@ -704,9 +725,9 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 
 | I want to…                                         | Command                                                      |
 | ----------------------------------------------------- | -------------------------------------------------------------- |
-| Create the user tables and demo users (once)        | `python -m app.core.seed`                                    |
+| Create or update the tables, add the demo users     | `python -m app.core.seed`                                    |
 | Rebuild the database after a document change        | `python -m app.ingestion.indexer --reset`                    |
-| Create the online tables, remove the demo company    | `python -m app.core.prepare_online`                          |
+| Update the online tables, remove the demo company    | `python -m app.core.prepare_online`                          |
 | Re-plant secret codes after editing a document      | `python -m eval.plant_codes`, then rebuild the database      |
 | Run all tests                                       | `pytest`                                                     |
 | Build the website (once, and after changing it)     | `cd frontend; npm install; npm run build; cd ..`             |

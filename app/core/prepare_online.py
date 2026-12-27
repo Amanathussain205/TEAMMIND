@@ -1,4 +1,4 @@
-"""Prepare the public site's database from this computer: create its tables and remove the demo company.
+"""Prepare the public site's database from this computer: create or update its tables, and remove the demo company.
 
     python -m app.core.prepare_online
 
@@ -6,7 +6,7 @@ Reads the online database's address from `.env.online` (copy deploy/online.env.e
 `.env`, so it can't touch the local database by mistake. Accounts people created, and everything in
 their private spaces, are kept. It shows what it will delete and asks first. Free and safe to repeat.
 
-Run it again after a change that adds a table.
+Run it again after a change that adds a migration, before the push that needs it.
 """
 
 from pathlib import Path
@@ -17,6 +17,7 @@ from sqlalchemy import ColumnElement, delete, func, select
 from app.core.config import settings
 from app.core.database import (AccountRow, Base, ConversationRow, DecisionRow, GapRow, InsightRow, MessageRow,
                                PreferenceRow, ProfileRow, RequestRow, UserRow, get_engine, get_session)
+from app.core.migrate import upgrade_database
 from app.ingestion.loaders import REPO_ROOT
 
 ONLINE_FILE = REPO_ROOT / ".env.online"
@@ -90,8 +91,8 @@ def remove_demo_company(confirm=input) -> bool:
 
 def main() -> None:
     use_online(read_online())
-    Base.metadata.create_all(get_engine())
-    print("Tables ready.")
+    upgrade_database(get_engine())
+    print("Tables are up to date.")
     if remove_demo_company():
         print("The online database is ready.")
 

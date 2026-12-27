@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.core.database import AccountRow, UserRow, get_session
+from app.core.database import MEMBER, AccountRow, UserRow, get_session
 
 ALGORITHM = "HS256"
 # IDs of accounts people created themselves start with this. The website relies on it too.
@@ -28,8 +28,10 @@ class User(BaseModel):
     user_id: str
     name: str
     team_id: str
-    # "main" for the demo people; a random ID for each self-made account. Always read from the database.
+    # "main" for the demo people; a random ID for each organization. Always read from the database, like the role.
     space: str = Field(default="main", exclude=True)
+    role: str = Field(default=MEMBER, exclude=True)
+    is_admin: bool = Field(default=False, exclude=True)
 
     @property
     def owner(self) -> str:
@@ -59,12 +61,13 @@ def find_user(user_id: str) -> tuple[User, str] | None:
     Self-made accounts chose their own team, so they count only on the public demo.
     """
     with get_session() as session:
-        found = session.execute(select(UserRow, AccountRow.space).outerjoin(AccountRow, AccountRow.user_id == UserRow.user_id)
+        found = session.execute(select(UserRow, AccountRow).outerjoin(AccountRow, AccountRow.user_id == UserRow.user_id)
                                 .where(UserRow.user_id == user_id)).first()
-        if found is None or (found.space and not settings.demo_login):
+        if found is None or (found.AccountRow and not settings.demo_login):
             return None
-        row = found.UserRow
-        return User(user_id=row.user_id, name=row.name, team_id=row.team_id, space=found.space or "main"), row.password_hash
+        row, account = found
+        own = {"space": account.space, "role": account.role, "is_admin": account.is_admin} if account else {}
+        return User(user_id=row.user_id, name=row.name, team_id=row.team_id, **own), row.password_hash
 
 
 def _user_id_of(username: str) -> str:

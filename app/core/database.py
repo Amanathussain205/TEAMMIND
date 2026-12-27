@@ -1,17 +1,18 @@
 """PostgreSQL: connection and tables.
 
 Rows a person creates carry their `owner` (user + space) or their `space` + team. The space is
-"main" for the demo company on a developer's PC and a random ID for each account on the public site,
-so strangers never see each other's documents, chats, gaps or requests.
+"main" for the demo company on a developer's PC and a random ID for each organization on the public site,
+so organizations never see each other's documents, chats, gaps or requests.
 
-Create the tables and demo users with `python -m app.core.seed`.
+Create the tables and demo users with `python -m app.core.seed`. After changing a table here, add a
+migration for it (docs/ARCHITECTURE.md, "Changing a table"); a test fails while the two differ.
 """
 
 from datetime import date, datetime
 from functools import lru_cache
 
 from sqlalchemy import (JSON, CheckConstraint, Date, DateTime, Engine, ForeignKey, LargeBinary, String, Text, UniqueConstraint,
-                        create_engine, func)
+                        create_engine, false, func)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -19,6 +20,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from app.core.config import settings
 
 VALID_TEAM = "team_id IN ('dev', 'sales', 'social')"
+MEMBER, LEAD = "member", "lead"
 # JSONB in PostgreSQL; plain JSON in the SQLite database the tests use.
 Json = JSON().with_variant(JSONB(), "postgresql")
 
@@ -39,15 +41,31 @@ class UserRow(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
 
 
+class OrganizationRow(Base):
+    """One organization on the public site. Its three teams share a space, but never each other's documents."""
+
+    __tablename__ = "organizations"
+
+    space: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class AccountRow(Base):
-    """What a self-made account has on top of its user row. The demo people have no such row."""
+    """What a self-made account has on top of its user row. The demo people have no such row.
+
+    One email is one account, in one organization and (through the user row) in one team.
+    """
 
     __tablename__ = "accounts"
+    __table_args__ = (CheckConstraint("role IN ('member', 'lead')", name="accounts_valid_role"),)
 
     user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)
-    space: Mapped[str] = mapped_column(String(40), unique=True)
+    space: Mapped[str] = mapped_column(ForeignKey("organizations.space", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(20), server_default=MEMBER)  # in their team: member or lead
+    is_admin: Mapped[bool] = mapped_column(server_default=false())  # manages the organization's people
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -68,14 +86,14 @@ class SignupRow(Base):
 
 
 class DocumentChunkRow(Base):
-    """One piece of a document that an account on the public site added (app/ingestion/private_store.py)."""
+    """One piece of a document that someone on the public site added (app/ingestion/private_store.py)."""
 
     __tablename__ = "document_chunks"
     __table_args__ = (CheckConstraint(VALID_TEAM, name="document_chunks_valid_team"),
                       UniqueConstraint("space", "chunk_id"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    space: Mapped[str] = mapped_column(ForeignKey("accounts.space", ondelete="CASCADE"), index=True)
+    space: Mapped[str] = mapped_column(ForeignKey("organizations.space", ondelete="CASCADE"), index=True)
     team_id: Mapped[str] = mapped_column(String(20))
     source: Mapped[str] = mapped_column(String(300))
     chunk_id: Mapped[str] = mapped_column(String(340))

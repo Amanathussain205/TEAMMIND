@@ -31,7 +31,7 @@ of the `postgres` admin:
 & "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -h localhost -U postgres -O teammind teammind
 ```
 
-Put the `teammind` password in `.env` as `DB_PASSWORD`, then create the tables and demo users:
+Put the `teammind` password in `.env` as `DB_PASSWORD`, then create the tables and demo users (safe to repeat; run it again after an update that adds a migration):
 
 ```powershell
 python -m app.core.seed
@@ -55,7 +55,7 @@ With the virtual environment activated, from the project root:
 | Task | Command |
 |---|---|
 | Build the index (first time, or after corpus, loader or splitter changes) | `python -m app.ingestion.indexer --reset` |
-| Create the online database's tables and remove the demo company from it (reads `.env.online`, asks first, free) | `python -m app.core.prepare_online` |
+| Create or update the online database's tables and remove the demo company from it (reads `.env.online`, asks first, free) | `python -m app.core.prepare_online` |
 | Run all tests (isolation, API, judge scoring, chunking and search; reranking is off in tests, so no AI calls for it) | `pytest` |
 | Show what search returns for one sample question per team | `python -m app.retrieval.retriever` |
 | Build draft team profiles (3 AI calls; pages for review in `docs/profiles/`) | `python -m app.profiles.builder` |
@@ -105,7 +105,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | Requests | Ask another team; a person there approves the exact words |
 | Team profile | Your own answer preferences and the team's writing style |
 
-The public site runs on Vercel and Neon (both free). It has accounts only: each starts with an empty private space and its own uploads, and the demo company is not there at all. Steps: [docs/DEPLOY.md](docs/DEPLOY.md).
+The public site runs on Vercel and Neon (both free). It has accounts only: each starts with its own empty organization and its own uploads, and the demo company is not there at all. Steps: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Layout
 

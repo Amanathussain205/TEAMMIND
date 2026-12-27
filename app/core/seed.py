@@ -1,12 +1,13 @@
-"""Create the database tables and the demo users.
+"""Create or update the database tables, and add the demo users.
 
-    python -m app.core.seed                         create what is missing (safe to repeat)
+    python -m app.core.seed                         do what is missing (safe to repeat)
     python -m app.core.seed --set-password ayesha   give one user their own password
 """
 
 from app.core.auth import User, hash_password
 from app.core.config import settings
-from app.core.database import Base, UserRow, get_engine, get_session
+from app.core.database import UserRow, get_engine, get_session
+from app.core.migrate import upgrade_database
 
 # Two demo users per team, named after people in the corpus. They start with DEMO_PASSWORD.
 DEMO_USERS = [
@@ -20,8 +21,8 @@ DEMO_USERS = [
 
 
 def seed() -> int:
-    """Create missing tables and demo users; existing users are left as they are. Returns how many were added."""
-    Base.metadata.create_all(get_engine())
+    """Bring the tables up to date and add missing demo users; existing users are left as they are. Returns how many were added."""
+    upgrade_database(get_engine())
     added = 0
     with get_session() as session:
         for user in DEMO_USERS:

@@ -10,7 +10,7 @@ The version described here has accounts only and no demo company.
 
 - `Dockerfile.vercel` builds the website and the API into one container. Vercel wakes it up when
   someone visits and stops it after 5 minutes without visitors.
-- **Accounts only:** the container sets `DEMO_LOGIN=true`. Each account has a private space that starts
+- **Accounts only:** the container sets `DEMO_LOGIN=true`. Each account has its own organization with a private space that starts
   empty and holds only the Word and PDF files its owner adds.
 - **No demo company:** its documents, people and profiles are not in the container, and the code
   refuses to open them on the public site.
@@ -48,7 +48,7 @@ Open `.env.online`, fill in the four parts and save. Git ignores this file. Then
 python -m app.core.prepare_online
 ```
 
-It creates the tables. If the demo company is still in the database, it lists what it will delete and
+It creates the tables, or updates them without losing data. If the demo company is still in the database, it lists what it will delete and
 waits until you type `yes`; accounts and their data stay. It is free and must end with
 `The online database is ready.`
 
@@ -116,7 +116,9 @@ Use a separate Gmail account for the site, because visitors see its address.
 ## Later changes
 
 - **Code:** after a push to `main`, Vercel builds and publishes the new version by itself.
-- **A new table:** run `python -m app.core.prepare_online` before you push.
+- **A new migration** (a new file in `migrations/versions`): first copy the database, then run
+  `python -m app.core.prepare_online`, then push. The new code needs the new tables. To copy it, open the project in
+  Neon, then **Branches** > **New branch**, choose **Branch data and schema** and set **Auto-delete** to 7 days.
 - **Embedding model or splitter:** documents people already added keep their old vectors, so they would
   have to add them again.
 
@@ -126,7 +128,7 @@ Use a separate Gmail account for the site, because visitors see its address.
 |---|---|
 | The build fails | Read the last lines of the build log in Vercel |
 | "The database is not available" | A wrong `DB_...` value, or `DB_SSLMODE` is missing |
-| "Something went wrong" when adding a file | `prepare_online` was not run, so a table is missing |
+| "Something went wrong" at login or when adding a file | `prepare_online` was not run, so the tables are old |
 | The page opens but answers fail | The OpenAI key, its limit, or `LLM_MODEL` |
 | No code arrives | Spam folder first; then `SMTP_USER` / `SMTP_PASSWORD` and the Vercel log |
 | Google says `redirect_uri_mismatch` | The address in Google differs from `PUBLIC_URL` + `/auth/google/callback` |
