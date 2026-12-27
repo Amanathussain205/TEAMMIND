@@ -104,7 +104,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | Search (Ctrl+K) | Jump to any page, document or chat |
 | Requests | Ask another team; its team lead approves the exact words, after a check for secrets |
 | People | Invitations, teams and roles, and the change history |
-| Team profile | Your own answer preferences and the team's writing style |
+| Team profile | Your own answer preferences, and the team's goals, roles, rules and style: drafted by AI, approved by the team lead, kept in versions |
 
 The public site runs on Vercel and Neon (both free). It has accounts only: each starts with its own empty organization and its own uploads, and the demo company is not there at all. Steps: [docs/DEPLOY.md](docs/DEPLOY.md).
 
@@ -115,7 +115,7 @@ The public site runs on Vercel and Neon (both free). It has accounts only: each 
 | `app/core` | Config (loads `.env`), PostgreSQL tables, demo users (`seed.py`), passwords and JWT auth |
 | `app/api` | FastAPI routers |
 | `app/ingestion` | Loaders, table-aware splitter, indexer, uploads |
-| `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results |
+| `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results; `live_index.py` keeps a ChromaDB collection per live team |
 | `app/rag` | RAG chain with sources and fallback, follow-ups, exact passages, insights (compare, timeline, conflicts), team requests, voice, Word export |
 | `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check, approval of the reviewed text, and the style section it adds to the prompt |
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |

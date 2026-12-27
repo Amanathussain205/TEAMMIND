@@ -44,6 +44,9 @@ export const post = async <T>(path: string, body?: unknown): Promise<T> => {
   return response.status === 204 ? (undefined as T) : response.json()
 }
 export const change = async (path: string, body: unknown) => { await send(path, { ...asJson(body), method: 'PATCH' }) }
+export const put = async <T>(path: string, body: unknown): Promise<T> => (await send(path, { ...asJson(body), method: 'PUT' })).json()
+/** Deletes something and returns what is left. */
+export const takeBack = async <T>(path: string): Promise<T> => (await send(path, { method: 'DELETE' })).json()
 /** Changes someone's team or role. An admin who moves themselves gets a new login, because the old one names the old team. */
 export async function changePerson(id: string, place: { team_id: TeamId; role: Role; is_admin: boolean }): Promise<User | null> {
   const body = await (await send(`/people/${id}`, { ...asJson(place), method: 'PATCH' })).json() as Login | null

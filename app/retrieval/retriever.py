@@ -3,9 +3,9 @@
 A team searches its own collection plus `shared`, and nothing else. Superseded
 documents are left out unless asked for. Every result carries its relevance score.
 
-Accounts on the public site have a private `space`: their searches read only the documents they added
-themselves (app/ingestion/private_store.py), with the same ranking. There the demo company's
-collections cannot be opened at all.
+Organizations on the public site have a private `space`: each team searches only its own collection
+(live_index.py), through the same code as below. There the demo company's collections cannot be
+opened at all.
 
 Hybrid search (`hybrid=True`, the default from RETRIEVAL_HYBRID): two searches run on the
 chunks and their rankings are merged with reciprocal rank fusion (RRF).
@@ -30,7 +30,6 @@ whole document a matching chunk came from, rebuilt in order from all its chunks.
 """
 
 import logging
-import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -47,7 +46,8 @@ from rank_bm25 import BM25Okapi
 
 from app.core.config import settings
 from app.ingestion.indexer import COLLECTIONS, get_embeddings, get_vector_store
-from app.ingestion.private_store import load_chunks
+from app.retrieval.keywords import keyword_index, tokenize
+from app.retrieval.live_index import LiveTeam, live_team
 
 log = logging.getLogger(__name__)
 
@@ -63,22 +63,6 @@ RRF_K = 60
 # Reranking: chunks the LLM orders, and how many of the best it keeps.
 RERANK_CANDIDATES = 20
 RERANK_TOP_N = 10
-# Words, numbers, IDs with dashes or dots (SS-1207, v3.3) and hashtags (#DukaanDigital).
-TOKEN_RE = re.compile(r"#?\w+(?:[-.]\w+)*")
-
-
-def tokenize(text: str) -> list[str]:
-    """Lowercased keyword tokens. Compound tokens are also split, so "SS-1207" matches "1207".
-
-    "KI-304, #DukaanDigital" -> ["ki-304", "ki", "304", "#dukaandigital", "dukaandigital"]
-    """
-    tokens: list[str] = []
-    for token in TOKEN_RE.findall(text.lower()):
-        tokens.append(token)
-        parts = [p for p in re.split(r"[-.#]", token) if p]
-        if len(parts) > 1 or token.startswith("#"):
-            tokens += parts
-    return tokens
 
 
 def reciprocal_rank_fusion(*rankings: list[Document]) -> list[Document]:
@@ -173,8 +157,7 @@ def _keyword_index(team_id: str) -> tuple[BM25Okapi, list[Document]]:
         got = _store(COLLECTIONS[key]).get(include=["documents", "metadatas"])
         chunks += [Document(id=i, page_content=text, metadata=meta)
                    for i, text, meta in zip(got["ids"], got["documents"], got["metadatas"])]
-    # BM25 cannot be built from nothing, so a team without any document gets one empty text.
-    return BM25Okapi([tokenize(c.page_content) for c in chunks] or [[""]]), chunks
+    return keyword_index(chunks), chunks
 
 
 def _check_space(space: str) -> None:
@@ -186,7 +169,7 @@ def _check_space(space: str) -> None:
 def _team_chunks(team_id: str, space: str) -> list[Document]:
     """Every chunk one team may read, checked again after loading."""
     _check_space(space)
-    chunks = _keyword_index(team_id)[1] if space == MAIN else load_chunks(space, team_id)[0]
+    chunks = _keyword_index(team_id)[1] if space == MAIN else live_team(space, team_id).chunks
     for chunk in chunks:
         _check_chunk(chunk, team_id, space)
     return chunks
@@ -282,22 +265,24 @@ class TeamRetriever(BaseRetriever):
     exclude_confidential: bool = False
     # Filled by each search, for "How it searched": passages found, kept, and documents read.
     stats: dict = {}
-    # A private space's chunks and vectors, read fresh for each search.
-    _private: tuple[list[Document], np.ndarray] = PrivateAttr(default=([], np.empty((0, 0))))
+    # A private space's collection. One search uses one copy from start to end, even if a document changes meanwhile.
+    _live: LiveTeam | None = PrivateAttr(default=None)
 
     @property
     def allowed_collections(self) -> set[str]:
         return readable(self.team_id, self.space)
 
+    def _collection(self, key: str) -> Chroma:
+        """The Chroma collection behind one of `allowed_collections`."""
+        return self._live.store if self._live else _store(COLLECTIONS[key])
+
     def _vector_hits(self, embedding: list[float], n: int) -> list[Document]:
         """The n best chunks by meaning per allowed collection, merged, best first."""
-        if self.space != MAIN:
-            return self._private_vector_hits(embedding, n)
         where = None if self.include_superseded else NOT_SUPERSEDED
         hits: list[Document] = []
         for key in sorted(self.allowed_collections):
             # This call returns cosine distance; relevance = 1 - distance (0 unrelated, 1 identical).
-            for doc, distance in _store(COLLECTIONS[key]).similarity_search_by_vector_with_relevance_scores(
+            for doc, distance in self._collection(key).similarity_search_by_vector_with_relevance_scores(
                 embedding, k=n, filter=where
             ):
                 doc.metadata["score"] = round(1 - distance, 4)
@@ -305,29 +290,9 @@ class TeamRetriever(BaseRetriever):
         hits.sort(key=lambda d: d.metadata["score"], reverse=True)
         return hits
 
-    def _private_vector_hits(self, embedding: list[float], n: int) -> list[Document]:
-        """The same for a private space: the question's vector against every chunk's vector."""
-        chunks, vectors = self._private
-        query = np.asarray(embedding)
-        scores = vectors @ query / (np.linalg.norm(vectors, axis=1) * np.linalg.norm(query))
-        hits = []
-        for i in np.argsort(-scores, kind="stable"):
-            chunk = chunks[i]
-            if not self.include_superseded and chunk.metadata.get("doc_status") == "superseded":
-                continue
-            hits.append(Document(id=chunk.id, page_content=chunk.page_content,
-                                 metadata={**chunk.metadata, "score": round(float(scores[i]), 4)}))
-            if len(hits) == n:
-                break
-        return hits
-
     def _keyword_hits(self, query: str, n: int) -> list[Document]:
         """The n best chunks by BM25 keyword score, best first; chunks sharing no word are left out."""
-        if self.space == MAIN:
-            index, chunks = _keyword_index(self.team_id)
-        else:
-            chunks = self._private[0]
-            index = BM25Okapi([tokenize(c.page_content) for c in chunks])
+        index, chunks = (self._live.index, self._live.chunks) if self._live else _keyword_index(self.team_id)
         scores = index.get_scores(tokenize(query))
         hits: list[Document] = []
         for i in sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True):
@@ -348,11 +313,8 @@ class TeamRetriever(BaseRetriever):
                 missing[doc.metadata["collection"]].append(doc)
         query = np.asarray(embedding)
         for collection, group in missing.items():
-            if self.space == MAIN:
-                got = _store(COLLECTIONS[collection]).get(ids=[d.id for d in group], include=["embeddings"])
-                vectors = dict(zip(got["ids"], got["embeddings"]))
-            else:
-                vectors = {chunk.id: vector for chunk, vector in zip(*self._private)}
+            got = self._collection(collection).get(ids=[d.id for d in group], include=["embeddings"])
+            vectors = dict(zip(got["ids"], got["embeddings"]))
             for doc in group:
                 v = np.asarray(vectors[doc.id])
                 doc.metadata["score"] = round(float(v @ query / (np.linalg.norm(v) * np.linalg.norm(query))), 4)
@@ -385,13 +347,9 @@ class TeamRetriever(BaseRetriever):
             top_score[source] = max(top_score[source], hit.metadata["score"])
         parents = []
         for source, top in list(best.items())[: self.k]:
-            if self.space == MAIN:
-                store = _store(COLLECTIONS[top.metadata["collection"]])
-                got = store.get(where={"source": source}, include=["documents", "metadatas"])
-                chunks = [Document(page_content=text, metadata=meta)
-                          for text, meta in zip(got["documents"], got["metadatas"])]
-            else:
-                chunks = [c for c in self._private[0] if c.metadata["source"] == source]
+            got = self._collection(top.metadata["collection"]).get(where={"source": source}, include=["documents", "metadatas"])
+            chunks = [Document(page_content=text, metadata=meta)
+                      for text, meta in zip(got["documents"], got["metadatas"])]
             chunks = self._check(chunks)
             if self.exclude_confidential:
                 chunks = [c for c in chunks if not c.metadata["confidential"]]
@@ -411,8 +369,8 @@ class TeamRetriever(BaseRetriever):
     ) -> list[Document]:
         _check_space(self.space)
         if self.space != MAIN:
-            self._private = load_chunks(self.space, self.team_id)
-            if not self._private[0]:  # nothing to search, so no paid call either
+            self._live = live_team(self.space, self.team_id)
+            if not self._live.chunks:  # nothing to search, so no paid call either
                 self.stats = {"found": 0, "kept": 0}
                 return []
         hits = self._check(self._search(query, max(CANDIDATES, self.k)))

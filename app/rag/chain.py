@@ -226,7 +226,7 @@ def answer_question(
     if top_score is None or top_score < threshold:
         return result(NO_ANSWER, "low_score", set())
 
-    style = style_section(team_id, TEAM_NAMES[team_id]) if use_profile else ""
+    style = style_section(team_id, TEAM_NAMES[team_id], space) if use_profile else ""
     answer = generate(question, team_id, docs, style)
     if NO_ANSWER.lower() in answer.lower():
         return result(NO_ANSWER, "not_in_context", set(), bool(style))
@@ -288,7 +288,7 @@ def stream_answer(
         return
 
     yield {"type": "step", "step": "read", "documents": trace.documents}
-    profile = style_section(team_id, TEAM_NAMES[team_id]) if settings.profile_in_prompt else ""
+    profile = style_section(team_id, TEAM_NAMES[team_id], space) if settings.profile_in_prompt else ""
     style = "\n\n".join(filter(None, [profile, personal_section(preferences or [], language_of(question))]))
     answer, sent = "", 0
     # The search question is English, so an Urdu speaker's language is repeated right next to it.

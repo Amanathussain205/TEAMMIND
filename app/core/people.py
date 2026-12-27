@@ -15,7 +15,8 @@ from app.core.accounts import TEAM_NAMES, lead_of
 from app.core.audit import record
 from app.core.auth import User, find_user
 from app.core.database import (LEAD, AccountRow, AuditRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, InvitationRow,
-                               MessageRow, OrganizationRow, PreferenceRow, RequestRow, SignupRow, UserRow, get_session)
+                               MessageRow, OrganizationRow, PreferenceRow, RequestRow, SignupRow, TeamProfileRow, UserRow,
+                               get_session)
 
 INVITATION_DAYS = 14
 MAX_PEOPLE = 30  # with open invitations
@@ -203,7 +204,7 @@ def _delete_people(session: Session, accounts: list[AccountRow]) -> None:
 def _delete_organization(session: Session, space: str, everyone: list[AccountRow]) -> None:
     _delete_people(session, everyone)
     _delete(session, (
-        *((table, table.space == space) for table in (GapRow, RequestRow, DecisionRow, DocumentChunkRow, InvitationRow)),
+        *((table, table.space == space) for table in (GapRow, RequestRow, DecisionRow, DocumentChunkRow, InvitationRow, TeamProfileRow)),
         (InsightRow, InsightRow.content["space"].as_string() == space),
         (OrganizationRow, OrganizationRow.space == space),
         (AuditRow, AuditRow.space == space),  # PostgreSQL has removed them with the organization, and only then allows it

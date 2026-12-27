@@ -181,10 +181,17 @@ while the server is running, using the same load → split → embed → store s
   database, which gives the exam a clean corpus.
 
 **On the public site** each organization has its own private *space*: a cupboard that starts empty and that
-only its people can fill. A new account gets its own organization. The pieces go into the PostgreSQL table `document_chunks`
-([private_store.py](../app/ingestion/private_store.py)) instead of Chroma, because the free host wipes
-its disk at every stop. The search works the same way (meaning + exact words + reranking). The space is read
-from the database for every request, never sent by the browser, and checked again on every piece that comes back.
+only its people can fill. A new account gets its own organization. The pieces and their vectors go into the PostgreSQL table
+`document_chunks` ([private_store.py](../app/ingestion/private_store.py)), because the free host wipes
+its disk at every stop.
+
+For searching, each team gets its own **ChromaDB collection in memory** ([live_index.py](../app/retrieval/live_index.py)).
+PostgreSQL is the archive in the basement; Chroma is the copy on the desk, sorted for fast finding. The copy is made
+at the team's first question. It needs no OpenAI call, because the vectors are already stored. It must never be out of
+date, so every document change raises a version number in PostgreSQL (`organizations.documents_version`), in the same
+transaction. Each search first compares that number with its copy and makes a new copy if they differ. This also works
+when several servers run at once. The demo company and the live teams go through the same search code
+(meaning + exact words + reranking). The space is read from the database for every request, never sent by the browser, and checked again on every piece that comes back.
 The demo company is the space `main`; on the public site the code refuses to open it.
 
 **Who may change a document.** Everyone in the team can add one. Only the person who added it, or the team lead,
@@ -218,6 +225,19 @@ those come from the documents, with a citation.
 How an approved profile reaches an answer is explained in Step 4 of the next section.
 
 ---
+
+**On the public site** the team lead does this on the page "Team profile" ([live.py](../app/profiles/live.py), table
+`team_profiles`). The form there is complete: goals, roles, responsibilities, methods, policies and the writing style above.
+
+1. The AI drafts it from the team's current documents, without confidential parts. A point without a real quote is removed.
+2. The lead corrects it. A point the lead adds is shown as "No source in your documents". Nobody can invent a source,
+   because code checks every quote again when it is saved.
+3. The lead approves it. Only then does the team see it. The earlier version is kept and can be used as a new draft.
+
+When a document is deleted, the sentences quoted from it are deleted from every version too.
+
+Answers do **not** use these profiles yet: `PROFILE_IN_PROMPT` is `false`, because the style test was not passed (section 7).
+Only voice questions use an approved profile today, to spell the team's words correctly.
 
 ## 5. Stage B: answering a question
 
@@ -275,7 +295,7 @@ was last, so each runs once ([migrations/](../migrations/), [app/core/migrate.py
 To change a table:
 
 1. Change the class in `database.py`.
-2. `alembic revision --autogenerate -m "what changes" --rev-id 0005` writes a first version of the script. Read and
+2. `alembic revision --autogenerate -m "what changes" --rev-id 0006` writes a first version of the script. Read and
    correct it: Alembic sees new tables and columns, but not what should happen to the data.
 3. Run `pytest tests/test_migrations.py`, then `python -m app.core.seed` for your own database.
 4. Run `python -m app.core.prepare_online` for the online one, before the push.
@@ -689,6 +709,8 @@ they show whether something broke.
 | [test_migrations.py](../tests/test_migrations.py) | The migrations build exactly the tables the code expects; an old account becomes admin of its own organization and keeps its documents; a new person starts without power |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_shared_work.py](../tests/test_shared_work.py) | Only the adder or the lead changes a document; only a lead answers another team, never their own question; a reworded secret brings a warning; hidden instructions are left out and normal text stays; the change history is complete and private to its readers; an action that costs too much counts nothing (fake AI, so free) |
+| [test_live_index.py](../tests/test_live_index.py) | Each team of each organization has its own Chroma collection; every document change is found by the next search, also on a second server; an unchanged team is not loaded again; Chroma finds what comparing every vector finds (free) |
+| [test_team_profile.py](../tests/test_team_profile.py) | A live profile comes only from open text and real quotes; only the lead changes or approves it; versions are kept; other teams see nothing; it reaches a prompt only when approved and switched on (fake AI, so free) |
 | [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |
 | [test_deploy.py](../tests/test_deploy.py) | The demo company is not in the public package or on the website; the online preparation refuses the local database, removes only the demo company and asks first (free) |
 | [test_private_space.py](../tests/test_private_space.py) | A new account starts empty; it finds only its own documents, never another account's, another team's or the demo company's; an old version stays out of answers; deleting an account removes all of it and nothing else (free) |

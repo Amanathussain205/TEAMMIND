@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import DataError, OperationalError
 
-from app.api import accounts, auth, chat, documents, people, team
+from app.api import accounts, auth, chat, documents, people, profiles, team
 from app.core.config import settings
 from app.core.limits import LimitReached
 from app.ingestion.loaders import REPO_ROOT
@@ -71,6 +71,7 @@ app.include_router(people.router)
 app.include_router(chat.router)
 app.include_router(documents.router)
 app.include_router(team.router)
+app.include_router(profiles.router)
 
 
 @app.exception_handler(DataError)

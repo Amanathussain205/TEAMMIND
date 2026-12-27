@@ -109,4 +109,12 @@ export interface TeamRequest {
 
 export interface ProfilePoint { text: string; document: string }
 export interface TeamProfile { tone: ProfilePoint[]; preferences: ProfilePoint[]; key_terms: { term: string; meaning: string }[] }
+/** One line of a team profile. A key term has `term` and `meaning`, the others have `text`. */
+export interface LivePoint { text?: string; term?: string; meaning?: string; document: string; quote: string }
+export interface ProfileVersion { version: number; status: 'draft' | 'approved' | 'replaced'; created_by: string; approved_by: string | null; at: string }
+export interface ProfileContent extends ProfileVersion { content: Record<string, LivePoint[]> }
+export interface LiveProfile { approved: ProfileContent | null; draft: ProfileContent | null; versions: ProfileVersion[]
+  /** Section ID to its heading, in reading order. */
+  sections: Record<string, string>
+  in_answers: boolean }
 export interface Preference { id: number; text: string }

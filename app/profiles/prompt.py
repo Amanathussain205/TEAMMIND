@@ -3,7 +3,9 @@
 The documents decide what an answer says; this section only decides how it says it.
 """
 
+from app.profiles.live import approved_profile
 from app.profiles.store import SECTIONS, TeamProfile, load_approved
+from app.retrieval.retriever import MAIN
 
 STYLE_INTRO = """How the {team_name} team writes and works (style only):
 - The rules above always win over a style point.
@@ -21,7 +23,7 @@ def format_style(profile: TeamProfile, team_name: str) -> str:
     return "\n".join(lines)
 
 
-def style_section(team_id: str, team_name: str) -> str:
+def style_section(team_id: str, team_name: str, space: str = MAIN) -> str:
     """The team's style section, or "" when it has no approved profile (a draft never reaches a prompt)."""
-    profile = load_approved(team_id)
+    profile = load_approved(team_id) if space == MAIN else approved_profile(space, team_id)
     return format_style(profile, team_name) if profile else ""

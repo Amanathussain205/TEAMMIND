@@ -49,6 +49,8 @@ class OrganizationRow(Base):
 
     space: Mapped[str] = mapped_column(String(40), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
+    # Goes up with every document change, so the search indexes notice it (app/retrieval/live_index.py).
+    documents_version: Mapped[int] = mapped_column(server_default="0", default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -131,6 +133,26 @@ class ProfileRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class TeamProfileRow(Base):
+    """One version of a team's profile on the public site (app/profiles/live.py)."""
+
+    __tablename__ = "team_profiles"
+    __table_args__ = (CheckConstraint(VALID_TEAM, name="team_profiles_valid_team"),
+                      CheckConstraint("status IN ('draft', 'approved', 'replaced')", name="team_profiles_valid_status"),
+                      UniqueConstraint("space", "team_id", "version"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space: Mapped[str] = mapped_column(ForeignKey("organizations.space", ondelete="CASCADE"))
+    team_id: Mapped[str] = mapped_column(String(20))
+    version: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20))
+    content: Mapped[dict] = mapped_column(Json)
+    created_by: Mapped[str] = mapped_column(String(100))
+    approved_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 def as_utc(moment: datetime) -> datetime:

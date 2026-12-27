@@ -262,7 +262,7 @@ def voice(file: UploadFile, user: CurrentUser) -> dict[str, str]:
     if not audio:
         raise HTTPException(422, "The recording is empty")
     try:
-        text = transcribe(audio, extension, user.team_id)
+        text = transcribe(audio, extension, user.team_id, user.space)
     except Exception as error:
         log.exception("Transcription failed")
         raise HTTPException(502, "The recording could not be understood. Please try again") from error

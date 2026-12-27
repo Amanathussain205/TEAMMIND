@@ -1,6 +1,7 @@
 import { get, post, remove } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
 import { TEAMS } from '../teams'
+import { TeamPage } from './TeamPage'
 import type { People, Preference, TeamProfile } from '../types'
 
 export function Profile() {
@@ -30,6 +31,7 @@ export function Profile() {
         <section><h2>Tone</h2><ul>{data.profile.tone.map(p => <li key={p.text}>{p.text}<p className="mut">{p.document}</p></li>)}</ul></section>
         <section><h2>Words this team uses</h2><ul>{data.profile.key_terms.map(t => <li key={t.term}><b>{t.term}</b><p>{t.meaning}</p></li>)}</ul></section>
       </div>}</>}
+      {personal && <TeamPage />}
       {personal && <Leaving />}
     </>
   )

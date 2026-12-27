@@ -15,7 +15,8 @@ The version described here has accounts only and no demo company.
 - **No demo company:** its documents, people and profiles are not in the container, and the code
   refuses to open them on the public site.
 - **Database:** documents (text and search vectors), chats, gaps, requests and daily limits are in Neon,
-  so they survive a stop. Vercel's own disk is wiped at every stop, so nothing is kept there.
+  so they survive a stop. Vercel's own disk is wiped at every stop, so nothing is kept there. The ChromaDB
+  collections live in memory and are filled again from Neon when a team asks its first question.
 - **Limits per organization:** 20 documents, 4 MB per file, 200,000 characters per team. Neon's free plan
   holds 0.5 GB in total.
 

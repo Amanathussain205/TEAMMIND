@@ -23,6 +23,7 @@ from app.api.accounts import Body, Email, Name, Team, demo_only
 from app.api.auth import CurrentUser, TokenResponse
 from app.core import audit, people
 from app.core.auth import create_access_token
+from app.retrieval.live_index import forget
 
 router = APIRouter(tags=["people"], dependencies=[Depends(demo_only)])
 Role = Literal["member", "lead"]
@@ -106,9 +107,11 @@ def delete_account(user: CurrentUser) -> None:
     """There is no way back, so the website asks first. The login stops working at once."""
     with rules():
         people.delete_account(user)
+    forget(user.space)  # this may have been the last person
 
 
 @router.delete("/auth/organization", status_code=204)
 def delete_organization(user: CurrentUser) -> None:
     with rules():
         people.delete_organization(user)
+    forget(user.space)

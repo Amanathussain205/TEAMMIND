@@ -240,7 +240,7 @@ def speak(who, content=b"sound", kind="audio/webm;codecs=opus"):
 
 def test_voice_returns_text_to_check(monkeypatch):
     calls = []
-    monkeypatch.setattr(chat_api, "transcribe", lambda audio, ext, team: calls.append((audio, ext, team)) or "Pro ki price?")
+    monkeypatch.setattr(chat_api, "transcribe", lambda audio, ext, team, space: calls.append((audio, ext, team)) or "Pro ki price?")
     assert speak(headers("ayesha")).json() == {"text": "Pro ki price?"}
     assert calls == [(b"sound", "webm", "sales")]
 

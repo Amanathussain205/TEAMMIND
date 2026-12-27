@@ -16,7 +16,7 @@ from app.ingestion import private_store
 from app.profiles.store import load_approved
 from app.rag import chain
 from app.rag.insights import ConflictCheck
-from app.retrieval import retriever
+from app.retrieval import live_index, retriever
 from app.retrieval.retriever import get_retriever, team_documents
 from tests.helpers import add_document, clear_caches, client, events, make_docx, use_temporary_index, visitor
 
@@ -122,7 +122,8 @@ def test_a_foreign_chunk_is_refused(monkeypatch, change):
     add(who)
     chunks, vectors = private_store.load_chunks(user_of(who).space, "sales")
     chunks[0].metadata.update(change)
-    monkeypatch.setattr(retriever, "load_chunks", lambda space, team: (chunks, vectors))
+    live_index.forget(user_of(who).space)
+    monkeypatch.setattr(live_index, "load_chunks", lambda space, team: (chunks, vectors))
     with pytest.raises(PermissionError):
         team_documents("sales", space=user_of(who).space)
     with pytest.raises(PermissionError):
