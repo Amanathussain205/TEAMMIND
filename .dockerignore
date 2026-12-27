@@ -1,8 +1,6 @@
 # Only what the Dockerfile copies is sent; secrets and local data never are.
 *
 !app
-!data
-!deploy
 !frontend
 !requirements.txt
 frontend/node_modules

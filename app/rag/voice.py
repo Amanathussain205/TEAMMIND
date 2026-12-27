@@ -13,7 +13,7 @@ from app.profiles.store import load_approved
 MAX_AUDIO_BYTES = 5 * 1024 * 1024  # several minutes of speech as browsers record it
 AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/mpeg": "mp3",
                "audio/wav": "wav", "audio/x-wav": "wav", "audio/x-m4a": "m4a"}
-PRODUCT_WORDS = ["Nimbleleaf", "ShelfSense", "Awaaz", "Khata", "TeamMind"]
+PRODUCT_WORDS = ["Nimbleleaf", "ShelfSense", "Awaaz", "Khata"]  # the demo company's
 
 
 @lru_cache
@@ -24,11 +24,12 @@ def _client() -> OpenAI:
 def transcribe(audio: bytes, extension: str, team_id: str) -> str:
     """The spoken words as text. The team's own terms are given as hints, so names are spelled right."""
     profile = load_approved(team_id)
+    words = ["TeamMind"] if settings.demo_login else ["TeamMind", *PRODUCT_WORDS]
     terms = [t.term for t in profile.key_terms] if profile else []
     result = _client().audio.transcriptions.create(
         model=settings.transcribe_model,
         file=(f"question.{extension}", audio),
         languages=["en", "ur"],
-        keywords=[*PRODUCT_WORDS, *terms],
+        keywords=[*words, *terms],
     )
     return result.text.strip()[:2000]

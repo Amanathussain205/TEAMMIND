@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
 from app.core.database import ProfileRow, get_session
 
 
@@ -62,7 +63,12 @@ def load_profile(team_id: str) -> StoredProfile | None:
 
 
 def load_approved(team_id: str) -> TeamProfile | None:
-    """The profile that may shape answers: None while a team has no profile or only a draft."""
+    """The profile that may shape answers: None while a team has no profile or only a draft.
+
+    Profiles describe the demo company's teams, so accounts on the public site have none.
+    """
+    if settings.demo_login:
+        return None
     stored = load_profile(team_id)
     return stored.profile if stored and stored.status == "approved" else None
 

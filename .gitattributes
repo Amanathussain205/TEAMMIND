@@ -1,4 +1,2 @@
 # Scripts that run on Linux must keep Linux line endings.
 *.sh text eol=lf
-# The packed search index: never change its bytes.
-deploy/index/** binary

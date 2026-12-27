@@ -30,11 +30,11 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel
 
-from app.core.config import reference_date, settings
+from app.core.config import reference_date, settings, workplace
 from app.profiles.prompt import style_section
 from app.rag.followup import Turn, language_of, standalone_question
 from app.rag.passages import best_passage, claims_for
-from app.retrieval.retriever import CANDIDATES, SHARED, get_retriever
+from app.retrieval.retriever import CANDIDATES, MAIN, get_retriever
 
 TEAM_NAMES = {"dev": "Development", "sales": "Sales", "social": "Social Media"}
 TOP_K = 5  # context items when results are chunks
@@ -43,7 +43,7 @@ TOP_DOCS = 3  # context items when results are whole documents (each about 3,300
 SCORE_THRESHOLD = 0.30
 NO_ANSWER = "I don't have that information in your team's documents."
 
-SYSTEM_PROMPT = """You are TeamMind, the assistant for the {team_name} team at Nimbleleaf Software.
+SYSTEM_PROMPT = """You are TeamMind, the assistant for the {team_name} team{workplace}.
 
 Today's date is {today}. Use it when a question depends on the current date (late, upcoming, still valid).
 
@@ -161,16 +161,17 @@ def to_sources(docs: list[Document], cited: set[int], answer: str = "") -> list[
     ]
 
 
-def search(question: str, team_id: str, k: int | None = None) -> list[Document]:
+def search(question: str, team_id: str, k: int | None = None, space: str = MAIN) -> list[Document]:
     """The context items for one question. k None means TOP_DOCS whole documents or TOP_K chunks."""
     if k is None:
         k = TOP_DOCS if settings.retrieval_parent == "document" else TOP_K
-    return get_retriever(team_id, k=k).invoke(question)
+    return get_retriever(team_id, k=k, space=space).invoke(question)
 
 
 def _prompt_input(question: str, team_id: str, docs: list[Document], style: str) -> dict[str, str]:
     return {
         "team_name": TEAM_NAMES[team_id],
+        "workplace": workplace(),
         "today": format_date(reference_date()),
         "no_answer": NO_ANSWER,
         "style": f"\n{style}\n" if style else "",
@@ -194,6 +195,7 @@ def answer_question(
     k: int | None = None,
     threshold: float = SCORE_THRESHOLD,
     use_profile: bool | None = None,
+    space: str = MAIN,
 ) -> RagAnswer:
     """Answer one question for one team. team_id must come from the trusted backend (JWT).
 
@@ -203,7 +205,7 @@ def answer_question(
     """
     if use_profile is None:
         use_profile = settings.profile_in_prompt
-    docs = search(question, team_id, k)
+    docs = search(question, team_id, k, space)
     top_score = max((d.metadata["score"] for d in docs), default=None)
 
     def result(answer: str, fallback_reason: str | None, cited: set[int], profile_used: bool = False) -> RagAnswer:
@@ -252,12 +254,13 @@ def stream_answer(
     team_id: str,
     history: list[Turn] | None = None,
     preferences: list[str] | None = None,
+    space: str = MAIN,
 ) -> Iterator[dict]:
     """Answer one question step by step. Yields events, the last one always holds the full RagAnswer:
 
     {"type": "step", "step": "understand" | "search" | "read"}, {"type": "text", "text": "..."},
     {"type": "done", "result": RagAnswer}
-    team_id must come from the trusted backend (JWT), and history must belong to the same user and team.
+    team_id and space must come from the trusted backend (JWT), and history must belong to the same user and team.
     """
     history = history or []
     yield {"type": "step", "step": "understand"}
@@ -265,10 +268,10 @@ def stream_answer(
 
     yield {"type": "step", "step": "search"}
     k = TOP_DOCS if settings.retrieval_parent == "document" else TOP_K
-    retriever = get_retriever(team_id, k=k)
+    retriever = get_retriever(team_id, k=k, space=space)
     docs = retriever.invoke(query)
     top_score = max((d.metadata["score"] for d in docs), default=None)
-    trace = Trace(query=query, collections=[team_id, SHARED], candidates=CANDIDATES,
+    trace = Trace(query=query, collections=sorted(retriever.allowed_collections, key=lambda c: c != team_id), candidates=CANDIDATES,
                   found=retriever.stats.get("found", len(docs)), kept=retriever.stats.get("kept", len(docs)),
                   documents=[d.metadata["document_title"] for d in docs])
 

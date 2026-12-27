@@ -8,7 +8,8 @@ export type View = 'ask' | 'compare' | 'time' | 'docs' | 'gaps' | 'requests' | '
 /** What every page can use. */
 export interface Room {
   user: User
-  demo: boolean
+  /** An account on the public site: a private space with only its own documents. */
+  personal: boolean
   toast: (text: string) => void
   /** The light that crosses the room while TeamMind searches. */
   sweep: () => void

@@ -17,7 +17,8 @@ from pypdf import PdfReader
 
 from app.core.auth import User
 from app.core.config import reference_date
-from app.ingestion.indexer import COLLECTIONS, replace_document
+from app.ingestion import private_store
+from app.ingestion.indexer import COLLECTIONS, get_embeddings, replace_document
 from app.ingestion.loaders import BOOL_FIELDS, REPO_ROOT, make_section, load_docx
 from app.ingestion.splitter import split_documents
 
@@ -114,7 +115,10 @@ def index_note(number: int, question: str, text: str, user: User) -> UploadResul
 
 
 def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
-    """Load, split, embed and store one file for the user's team. The user must come from the JWT."""
+    """Load, split, embed and store one file for the user's team. The user must come from the JWT.
+
+    An account on the public site stores it in its private space, everyone else in the team's collection.
+    """
     name = safe_filename(filename)
     title = " ".join(Path(name).stem.replace("_", " ").split()) or name
     row = {
@@ -134,12 +138,18 @@ def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
         raise InvalidDocument(f"The document has more than {MAX_TEXT_CHARS:,} characters; split it into smaller files")
 
     chunks = split_documents(sections)
-    replaced = replace_document(chunks, user.team_id)
-
-    # Keep the original: the index can be rebuilt, the user's file cannot.
-    folder = UPLOAD_DIR / user.team_id
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / name).write_bytes(content)
+    if user.is_visitor:  # only the text is kept, not the file
+        vectors = get_embeddings().embed_documents([chunk.page_content for chunk in chunks])
+        try:
+            replaced = private_store.save_document(chunks, vectors, user.space, user.team_id)
+        except private_store.StorageFull as error:
+            raise InvalidDocument(str(error)) from error
+    else:
+        replaced = replace_document(chunks, user.team_id)
+        # Keep the original: the index can be rebuilt, the user's file cannot.
+        folder = UPLOAD_DIR / user.team_id
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(content)
 
     return UploadResult(
         document_title=title,

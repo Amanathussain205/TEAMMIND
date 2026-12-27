@@ -3,6 +3,10 @@
 A team searches its own collection plus `shared`, and nothing else. Superseded
 documents are left out unless asked for. Every result carries its relevance score.
 
+Accounts on the public site have a private `space`: their searches read only the documents they added
+themselves (app/ingestion/private_store.py), with the same ranking. There the demo company's
+collections cannot be opened at all.
+
 Hybrid search (`hybrid=True`, the default from RETRIEVAL_HYBRID): two searches run on the
 chunks and their rankings are merged with reciprocal rank fusion (RRF).
 - Vector search finds chunks with the same *meaning* as the question.
@@ -38,16 +42,18 @@ from langchain_classic.retrievers.document_compressors import LLMListwiseRerank
 from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
-from pydantic import ConfigDict
+from pydantic import ConfigDict, PrivateAttr
 from rank_bm25 import BM25Okapi
 
 from app.core.config import settings
 from app.ingestion.indexer import COLLECTIONS, get_embeddings, get_vector_store
+from app.ingestion.private_store import load_chunks
 
 log = logging.getLogger(__name__)
 
 TEAMS = {"dev", "sales", "social"}
 SHARED = "shared"
+MAIN = "main"  # the demo company; every other space belongs to one account
 NOT_SUPERSEDED = {"doc_status": {"$ne": "superseded"}}
 PARENT_MODES = {"chunk", "document"}
 # Chunks taken from each search (per collection for vector search) before ranking and grouping.
@@ -171,6 +177,33 @@ def _keyword_index(team_id: str) -> tuple[BM25Okapi, list[Document]]:
     return BM25Okapi([tokenize(c.page_content) for c in chunks] or [[""]]), chunks
 
 
+def _check_space(space: str) -> None:
+    """On the public site the demo company does not exist; elsewhere, private spaces do not."""
+    if (space == MAIN) == settings.demo_login:
+        raise PermissionError(f"Space '{space}' does not exist while DEMO_LOGIN is {settings.demo_login}")
+
+
+def _team_chunks(team_id: str, space: str) -> list[Document]:
+    """Every chunk one team may read, checked again after loading."""
+    _check_space(space)
+    chunks = _keyword_index(team_id)[1] if space == MAIN else load_chunks(space, team_id)[0]
+    for chunk in chunks:
+        _check_chunk(chunk, team_id, space)
+    return chunks
+
+
+def _check_chunk(chunk: Document, team_id: str, space: str) -> None:
+    """Second line of defence: a chunk of another team or another account must never come back."""
+    found = chunk.metadata.get("collection")
+    if found not in readable(team_id, space) or chunk.metadata.get("space", MAIN) != space:
+        raise PermissionError(f"Team '{team_id}' received a chunk from '{found}'")
+
+
+def readable(team_id: str, space: str) -> set[str]:
+    """The collections one team may read. A private space has no company-wide documents."""
+    return {team_id, SHARED} if space == MAIN else {team_id}
+
+
 def refresh_keyword_index() -> None:
     """Forget the cached BM25 indexes, so the next search also finds newly uploaded chunks."""
     _keyword_index.cache_clear()
@@ -178,8 +211,9 @@ def refresh_keyword_index() -> None:
 
 def warm_up() -> None:
     """Load everything the first question needs, so the first visitor does not wait for it."""
-    for team in sorted(TEAMS):
-        _keyword_index(team)
+    if not settings.demo_login:
+        for team in sorted(TEAMS):
+            _keyword_index(team)
     _reranker()
     _embeddings().embed_query("warm up")  # opens the connection; costs next to nothing
 
@@ -202,7 +236,7 @@ class TeamDocument:
         return "\n".join(f"\nSection: {name}\n{body}" for name, body in self.sections.items()).strip()
 
 
-def team_documents(team_id: str, include_confidential: bool = True) -> list[TeamDocument]:
+def team_documents(team_id: str, include_confidential: bool = True, space: str = MAIN) -> list[TeamDocument]:
     """Every document one team may read (its own collection plus shared), newest first.
 
     Used where a whole document set is needed instead of a search: the document list, the
@@ -211,9 +245,7 @@ def team_documents(team_id: str, include_confidential: bool = True) -> list[Team
     if team_id not in TEAMS:
         raise ValueError(f"Unknown team '{team_id}'. Expected one of: {sorted(TEAMS)}")
     groups: dict[str, list[Document]] = defaultdict(list)
-    for chunk in _keyword_index(team_id)[1]:
-        if chunk.metadata.get("collection") not in {team_id, SHARED}:
-            raise PermissionError(f"Team '{team_id}' received a chunk from '{chunk.metadata.get('collection')}'")
+    for chunk in _team_chunks(team_id, space):
         groups[chunk.metadata["source"]].append(chunk)
     documents = []
     for source, chunks in groups.items():
@@ -239,6 +271,7 @@ class TeamRetriever(BaseRetriever):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     team_id: str
+    space: str = MAIN
     k: int = 5
     include_superseded: bool = False
     parent: str = "chunk"
@@ -249,13 +282,17 @@ class TeamRetriever(BaseRetriever):
     exclude_confidential: bool = False
     # Filled by each search, for "How it searched": passages found, kept, and documents read.
     stats: dict = {}
+    # A private space's chunks and vectors, read fresh for each search.
+    _private: tuple[list[Document], np.ndarray] = PrivateAttr(default=([], np.empty((0, 0))))
 
     @property
     def allowed_collections(self) -> set[str]:
-        return {self.team_id, SHARED}
+        return readable(self.team_id, self.space)
 
     def _vector_hits(self, embedding: list[float], n: int) -> list[Document]:
         """The n best chunks by meaning per allowed collection, merged, best first."""
+        if self.space != MAIN:
+            return self._private_vector_hits(embedding, n)
         where = None if self.include_superseded else NOT_SUPERSEDED
         hits: list[Document] = []
         for key in sorted(self.allowed_collections):
@@ -268,9 +305,29 @@ class TeamRetriever(BaseRetriever):
         hits.sort(key=lambda d: d.metadata["score"], reverse=True)
         return hits
 
+    def _private_vector_hits(self, embedding: list[float], n: int) -> list[Document]:
+        """The same for a private space: the question's vector against every chunk's vector."""
+        chunks, vectors = self._private
+        query = np.asarray(embedding)
+        scores = vectors @ query / (np.linalg.norm(vectors, axis=1) * np.linalg.norm(query))
+        hits = []
+        for i in np.argsort(-scores, kind="stable"):
+            chunk = chunks[i]
+            if not self.include_superseded and chunk.metadata.get("doc_status") == "superseded":
+                continue
+            hits.append(Document(id=chunk.id, page_content=chunk.page_content,
+                                 metadata={**chunk.metadata, "score": round(float(scores[i]), 4)}))
+            if len(hits) == n:
+                break
+        return hits
+
     def _keyword_hits(self, query: str, n: int) -> list[Document]:
         """The n best chunks by BM25 keyword score, best first; chunks sharing no word are left out."""
-        index, chunks = _keyword_index(self.team_id)
+        if self.space == MAIN:
+            index, chunks = _keyword_index(self.team_id)
+        else:
+            chunks = self._private[0]
+            index = BM25Okapi([tokenize(c.page_content) for c in chunks])
         scores = index.get_scores(tokenize(query))
         hits: list[Document] = []
         for i in sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True):
@@ -291,8 +348,11 @@ class TeamRetriever(BaseRetriever):
                 missing[doc.metadata["collection"]].append(doc)
         query = np.asarray(embedding)
         for collection, group in missing.items():
-            got = _store(COLLECTIONS[collection]).get(ids=[d.id for d in group], include=["embeddings"])
-            vectors = dict(zip(got["ids"], got["embeddings"]))
+            if self.space == MAIN:
+                got = _store(COLLECTIONS[collection]).get(ids=[d.id for d in group], include=["embeddings"])
+                vectors = dict(zip(got["ids"], got["embeddings"]))
+            else:
+                vectors = {chunk.id: vector for chunk, vector in zip(*self._private)}
             for doc in group:
                 v = np.asarray(vectors[doc.id])
                 doc.metadata["score"] = round(float(v @ query / (np.linalg.norm(v) * np.linalg.norm(query))), 4)
@@ -308,12 +368,8 @@ class TeamRetriever(BaseRetriever):
         return fused
 
     def _check(self, docs: list[Document]) -> list[Document]:
-        # Second line of defence: a chunk from another team must never come back.
         for doc in docs:
-            if doc.metadata.get("collection") not in self.allowed_collections:
-                raise PermissionError(
-                    f"Team '{self.team_id}' received a chunk from '{doc.metadata.get('collection')}'"
-                )
+            _check_chunk(doc, self.team_id, self.space)
         return docs
 
     def _parent_documents(self, hits: list[Document]) -> list[Document]:
@@ -329,10 +385,14 @@ class TeamRetriever(BaseRetriever):
             top_score[source] = max(top_score[source], hit.metadata["score"])
         parents = []
         for source, top in list(best.items())[: self.k]:
-            store = _store(COLLECTIONS[top.metadata["collection"]])
-            got = store.get(where={"source": source}, include=["documents", "metadatas"])
-            chunks = self._check([Document(page_content=text, metadata=meta)
-                                  for text, meta in zip(got["documents"], got["metadatas"])])
+            if self.space == MAIN:
+                store = _store(COLLECTIONS[top.metadata["collection"]])
+                got = store.get(where={"source": source}, include=["documents", "metadatas"])
+                chunks = [Document(page_content=text, metadata=meta)
+                          for text, meta in zip(got["documents"], got["metadatas"])]
+            else:
+                chunks = [c for c in self._private[0] if c.metadata["source"] == source]
+            chunks = self._check(chunks)
             if self.exclude_confidential:
                 chunks = [c for c in chunks if not c.metadata["confidential"]]
             chunks.sort(key=lambda c: (c.metadata["section_index"], c.metadata["chunk_index"]))
@@ -349,6 +409,12 @@ class TeamRetriever(BaseRetriever):
     def _get_relevant_documents(
         self, query: str, *, run_manager: CallbackManagerForRetrieverRun
     ) -> list[Document]:
+        _check_space(self.space)
+        if self.space != MAIN:
+            self._private = load_chunks(self.space, self.team_id)
+            if not self._private[0]:  # nothing to search, so no paid call either
+                self.stats = {"found": 0, "kept": 0}
+                return []
         hits = self._check(self._search(query, max(CANDIDATES, self.k)))
         if self.exclude_confidential:
             hits = [h for h in hits if not h.metadata["confidential"]]
@@ -372,8 +438,11 @@ def get_retriever(
     hybrid: bool | None = None,
     rerank: bool | None = None,
     exclude_confidential: bool = False,
+    space: str = MAIN,
 ) -> TeamRetriever:
     """Return the retriever for one team. Raises ValueError for an unknown team or parent mode.
+
+    `space` must come from the logged-in user, like the team. Leaving it out on the public site fails.
 
     `parent` is "chunk" or "document"; None uses RETRIEVAL_PARENT from config.
     `hybrid` adds BM25 keyword search to vector search; None uses RETRIEVAL_HYBRID from config.
@@ -386,7 +455,7 @@ def get_retriever(
         raise ValueError(f"Unknown parent mode '{parent}'. Expected one of: {sorted(PARENT_MODES)}")
     hybrid = settings.retrieval_hybrid if hybrid is None else hybrid
     rerank = settings.retrieval_rerank if rerank is None else rerank
-    return TeamRetriever(team_id=team_id, k=k, include_superseded=include_superseded,
+    return TeamRetriever(team_id=team_id, space=space, k=k, include_superseded=include_superseded,
                          parent=parent, hybrid=hybrid, rerank=rerank,
                          exclude_confidential=exclude_confidential)
 

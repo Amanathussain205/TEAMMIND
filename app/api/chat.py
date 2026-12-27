@@ -140,7 +140,7 @@ def _save(user: User, chat_id: int | None, question: str, result: RagAnswer) -> 
 @router.post("/chat", response_model=RagAnswer, dependencies=[paid()])
 def chat(request: ChatRequest, user: CurrentUser) -> RagAnswer:
     # The team is taken from the verified token, never from the request.
-    return answer_question(request.question, team_id=user.team_id)
+    return answer_question(request.question, team_id=user.team_id, space=user.space)
 
 
 @router.post("/chat/stream", dependencies=[paid()])
@@ -158,7 +158,7 @@ def chat_stream(request: StreamRequest, user: CurrentUser) -> StreamingResponse:
 
     def lines() -> Iterator[str]:
         try:
-            for event in stream_answer(request.question, user.team_id, history, preferences):
+            for event in stream_answer(request.question, user.team_id, history, preferences, user.space):
                 if event["type"] == "done":
                     result = event["result"]
                     chat_id, message_id = _save(user, request.chat_id, request.question, result)
@@ -218,7 +218,7 @@ def suggest_next(message_id: int, user: CurrentUser) -> list[str]:
     if not result["answered"] or result.get("next_questions"):
         return result.get("next_questions", [])
     used = {s["source"] for s in result["sources"] if s["cited"]}
-    documents = [f"{d.title}\n{d.text}" for d in team_documents(user.team_id) if d.source in used]
+    documents = [f"{d.title}\n{d.text}" for d in team_documents(user.team_id, space=user.space) if d.source in used]
     if not documents:
         return []
     try:

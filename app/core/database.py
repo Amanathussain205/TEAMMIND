@@ -1,8 +1,8 @@
 """PostgreSQL: connection and tables.
 
 Rows a person creates carry their `owner` (user + space) or their `space` + team. The space is
-"main" for normal accounts and a random ID for each visitor of the public demo, so strangers who
-log in as the same demo user never see each other's chats, gaps or requests.
+"main" for the demo company on a developer's PC and a random ID for each account on the public site,
+so strangers never see each other's documents, chats, gaps or requests.
 
 Create the tables and demo users with `python -m app.core.seed`.
 """
@@ -10,7 +10,7 @@ Create the tables and demo users with `python -m app.core.seed`.
 from datetime import date, datetime
 from functools import lru_cache
 
-from sqlalchemy import (JSON, CheckConstraint, Date, DateTime, Engine, ForeignKey, String, Text, UniqueConstraint,
+from sqlalchemy import (JSON, CheckConstraint, Date, DateTime, Engine, ForeignKey, LargeBinary, String, Text, UniqueConstraint,
                         create_engine, func)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import URL
@@ -37,6 +37,51 @@ class UserRow(Base):
     name: Mapped[str] = mapped_column(String(100))
     team_id: Mapped[str] = mapped_column(String(20))
     password_hash: Mapped[str] = mapped_column(String(255))
+
+
+class AccountRow(Base):
+    """What a self-made account has on top of its user row. The demo people have no such row."""
+
+    __tablename__ = "accounts"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)
+    space: Mapped[str] = mapped_column(String(40), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SignupRow(Base):
+    """A sign-up waiting for its email code. Not a user yet, and deleted soon after it expires."""
+
+    __tablename__ = "signups"
+    __table_args__ = (CheckConstraint(VALID_TEAM, name="signups_valid_team"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    name: Mapped[str] = mapped_column(String(100))
+    team_id: Mapped[str] = mapped_column(String(20))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    tries: Mapped[int] = mapped_column(default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentChunkRow(Base):
+    """One piece of a document that an account on the public site added (app/ingestion/private_store.py)."""
+
+    __tablename__ = "document_chunks"
+    __table_args__ = (CheckConstraint(VALID_TEAM, name="document_chunks_valid_team"),
+                      UniqueConstraint("space", "chunk_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space: Mapped[str] = mapped_column(ForeignKey("accounts.space", ondelete="CASCADE"), index=True)
+    team_id: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(300))
+    chunk_id: Mapped[str] = mapped_column(String(340))
+    text: Mapped[str] = mapped_column(Text)
+    details: Mapped[dict] = mapped_column(Json)  # the chunk's metadata
+    embedding: Mapped[bytes] = mapped_column(LargeBinary)  # float32 values
 
 
 class ProfileRow(Base):

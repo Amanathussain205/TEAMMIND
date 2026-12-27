@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, chat, documents, team
+from app.api import accounts, auth, chat, documents, team
 from app.core.limits import LimitReached
 from app.ingestion.loaders import REPO_ROOT
 from app.retrieval.retriever import warm_up
@@ -38,7 +38,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="TeamMind",
     version="0.3.0",
-    description="Team-isolated RAG assistant. Log in with a demo user, then ask your team's documents.",
+    description="Team-isolated RAG assistant. Log in, then ask your team's documents.",
 )
 
 # The website runs on the same address as the API, so no other site needs access (no CORS).
@@ -61,6 +61,7 @@ async def security_headers(request: Request, call_next):
 
 
 app.include_router(auth.router)
+app.include_router(accounts.router)
 app.include_router(chat.router)
 app.include_router(documents.router)
 app.include_router(team.router)

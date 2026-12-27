@@ -4,7 +4,7 @@ import { TEAMS } from '../teams'
 import type { Preference, TeamProfile } from '../types'
 
 export function Profile() {
-  const { user } = useRoom()
+  const { user, personal } = useRoom()
   const { busy, run } = useAction()
   const { data, error } = useLoad(() => get<{ profile: TeamProfile | null }>('/profile'))
   const { data: preferences, set } = useLoad(() => get<Preference[]>('/preferences'))
@@ -22,14 +22,14 @@ export function Profile() {
       </form>
       {!!preferences?.length && <ul className="pane docs">{preferences.map(p => (
         <li key={p.id}><div dir="auto">{p.text}</div><button className="link" disabled={busy} onClick={() => run(async () => { await remove(`/preferences/${p.id}`); set(preferences.filter(x => x.id !== p.id)) })}>Delete</button></li>))}</ul>}
-      <h1 className="second">How the {TEAMS[user.team_id].name} team writes</h1>
+      {!personal && <><h1 className="second">How the {TEAMS[user.team_id].name} team writes</h1>
       <p className="lead">Learned from your own documents and approved by a person. It holds style, never facts.</p>
       {error && <p className="problem" role="alert">{error}</p>}
       {data && !data.profile && <p className="lead">This team has no approved profile yet.</p>}
       {data?.profile && <div className="prof">
         <section><h2>Tone</h2><ul>{data.profile.tone.map(p => <li key={p.text}>{p.text}<p className="mut">{p.document}</p></li>)}</ul></section>
         <section><h2>Words this team uses</h2><ul>{data.profile.key_terms.map(t => <li key={t.term}><b>{t.term}</b><p>{t.meaning}</p></li>)}</ul></section>
-      </div>}
+      </div>}</>}
     </>
   )
 }

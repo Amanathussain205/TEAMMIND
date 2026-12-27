@@ -4,18 +4,20 @@ team_id always comes from the user's database row, never from the client. Passwo
 stored only as Argon2 hashes, which cannot be turned back into the password.
 """
 
-import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from pwdlib import PasswordHash
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from app.core.config import settings
-from app.core.database import UserRow, get_session
+from app.core.database import AccountRow, UserRow, get_session
 
 ALGORITHM = "HS256"
+# IDs of accounts people created themselves start with this. The website relies on it too.
+ACCOUNT_PREFIX = "acc-"
 _hasher = PasswordHash.recommended()
 # Checked when the username is unknown, so both cases take equally long and the response
 # time does not reveal which usernames exist.
@@ -26,7 +28,7 @@ class User(BaseModel):
     user_id: str
     name: str
     team_id: str
-    # "main" for normal logins; a random ID for one visitor of the public demo. Signed in the token.
+    # "main" for the demo people; a random ID for each self-made account. Always read from the database.
     space: str = Field(default="main", exclude=True)
 
     @property
@@ -52,17 +54,30 @@ def hash_password(password: str) -> str:
 
 
 def find_user(user_id: str) -> tuple[User, str] | None:
-    """The user and their password hash from the database, or None."""
+    """The user and their password hash from the database, or None.
+
+    Self-made accounts chose their own team, so they count only on the public demo.
+    """
     with get_session() as session:
-        row = session.get(UserRow, user_id)
-        if row is None:
+        found = session.execute(select(UserRow, AccountRow.space).outerjoin(AccountRow, AccountRow.user_id == UserRow.user_id)
+                                .where(UserRow.user_id == user_id)).first()
+        if found is None or (found.space and not settings.demo_login):
             return None
-        return User(user_id=row.user_id, name=row.name, team_id=row.team_id), row.password_hash
+        row = found.UserRow
+        return User(user_id=row.user_id, name=row.name, team_id=row.team_id, space=found.space or "main"), row.password_hash
+
+
+def _user_id_of(username: str) -> str:
+    """Demo people log in with their user ID, self-made accounts with their email."""
+    if "@" not in username:
+        return username
+    with get_session() as session:
+        return session.scalar(select(AccountRow.user_id).where(AccountRow.email == username)) or ""
 
 
 def authenticate(username: str, password: str) -> User | None:
     """Return the user if the username and password are correct, else None."""
-    found = find_user(username.strip().lower())
+    found = find_user(_user_id_of(username.strip().lower()))
     user, password_hash = found or (None, _DUMMY_HASH)
     return user if _hasher.verify(password, password_hash) else None
 
@@ -72,7 +87,6 @@ def create_access_token(user: User) -> str:
     payload = {
         "sub": user.user_id,
         "team_id": user.team_id,
-        "space": user.space,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
@@ -92,7 +106,6 @@ def user_from_token(token: str) -> User:
     # The team in the token must still match the user's team in the database.
     if found is None or payload.get("team_id") != found[0].team_id:
         raise InvalidToken("Unknown user or team mismatch")
-    space = payload.get("space", "main")
-    if space != "main" and not re.fullmatch(r"v[0-9a-f]{24}", str(space)):
-        raise InvalidToken("Unknown space")
-    return found[0].model_copy(update={"space": space})
+    if settings.demo_login and not found[0].is_visitor:
+        raise InvalidToken("Only self-made accounts can use the public site")
+    return found[0]

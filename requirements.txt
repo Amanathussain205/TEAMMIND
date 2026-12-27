@@ -20,6 +20,7 @@ fastapi==0.163.1
 uvicorn[standard]==0.54.0
 python-multipart==0.0.34
 pyjwt==2.15.1
+httpx==0.28.1  # Continue with Google (already installed by openai)
 pydantic-settings==2.16.3
 
 # Database and passwords

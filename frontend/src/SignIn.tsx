@@ -1,24 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
-import { demoLogin, get, passwordLogin } from './api'
+import { Account, type Ways } from './Account'
+import { get, googleLogin, passwordLogin, session } from './api'
 import { messageOf } from './context'
 import { TEAM_IDS, TEAMS, vars } from './teams'
 import type { TeamId, User } from './types'
 
-interface Demo { demo: boolean; people: User[] }
+interface Options extends Partial<Ways> { accounts: boolean }
 
-/** The opening: three glass rooms. Choose a room, then a person (demo) or sign in with a password. */
-export function SignIn({ onIn, note }: { onIn: (user: User, demo: boolean) => void; note: string }) {
-  const [demo, setDemo] = useState<Demo | null>(null)
+// Back from Google: the address ends in #google or #google-failed. An older visit in this tab ends here.
+let fromGoogle = location.hash.startsWith('#google') ? location.hash : ''
+if (fromGoogle) { session.clear(); history.replaceState(null, '', location.pathname) }
+
+/** The opening: three glass rooms. Every way in needs an account; a room only preselects the team. */
+export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) => void; note: string }) {
+  const [options, setOptions] = useState<Options | null>(null)
   const [team, setTeam] = useState<TeamId | null>(null)
   const [problem, setProblem] = useState(note)
   const [busy, setBusy] = useState(false)
   const [flat, setFlat] = useState(false) // no 3D graphics: show the three doors instead
+  const [account, setAccount] = useState<{ start: 'login' | 'join' | 'team'; name?: string } | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tags = useRef<HTMLElement>(null)
   const scene = useRef<{ leave: () => void; destroy: () => void } | null>(null)
   const panel = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { get<Demo>('/auth/demo').then(setDemo, error => setProblem(messageOf(error))) }, [])
+  useEffect(() => { get<Options>('/auth/options').then(setOptions, error => setProblem(messageOf(error))) }, [])
+  useEffect(() => {
+    if (fromGoogle === '#google') googleLogin().then(({ user, name }) => { if (user) onIn(user, true); else setAccount({ start: 'team', name }) }, error => setProblem(messageOf(error)))
+    else if (fromGoogle) setProblem('Signing in with Google did not work. Please try again.')
+    fromGoogle = ''
+  }, [])
   useEffect(() => {
     let gone = false
     import('./rooms/scene').then(({ mountRooms }) => {
@@ -26,60 +37,64 @@ export function SignIn({ onIn, note }: { onIn: (user: User, demo: boolean) => vo
     }).catch(() => { if (!gone) setFlat(true) })
     return () => { gone = true; scene.current?.destroy(); scene.current = null }
   }, [])
-  useEffect(() => { if (team) panel.current?.querySelector<HTMLElement>('button.btn, input')?.focus({ preventScroll: true }) }, [team])
+  useEffect(() => { if (team) panel.current?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true }) }, [team])
 
-  const back = () => { setTeam(null); setProblem(''); scene.current?.leave() }
+  const back = () => { setAccount(null); setTeam(null); setProblem(''); scene.current?.leave() }
   const enter = async (login: () => Promise<User>) => {
     setBusy(true); setProblem('')
-    try { onIn(await login(), demo?.demo ?? false) } catch (error) { setProblem(messageOf(error)); setBusy(false) }
+    try { onIn(await login(), false) } catch (error) { setProblem(messageOf(error)); setBusy(false) }
   }
-  const people = demo?.people.filter(person => person.team_id === team) ?? []
+  const canJoin = Boolean(options?.email || options?.google)
+  const open = (start: 'login' | 'join') => { setProblem(''); setAccount({ start }) }
+  // On the public site a chosen room leads to the account window, with that team already selected.
+  const shown = account ?? (options?.accounts && team ? { start: canJoin ? 'join' as const : 'login' as const } : null)
 
-  const choose = team && (
+  const choose = team && options && !options.accounts && (
     <div id="who" ref={panel} style={vars({ '--c': TEAMS[team].c })}>
-      <h2>{demo?.demo ? `Step into the ${TEAMS[team].name} room as` : `Sign in to the ${TEAMS[team].name} room`}</h2>
-      {demo?.demo ? (
-        <div className="row">{people.map(person => (
-          <button key={person.user_id} className="btn" disabled={busy} onClick={() => enter(() => demoLogin(person.user_id))}>{person.name}</button>
-        ))}</div>
-      ) : (
-        <form className="row" onSubmit={event => {
-          event.preventDefault()
-          const form = new FormData(event.currentTarget)
-          enter(() => passwordLogin(String(form.get('username')), String(form.get('password'))))
-        }}>
-          <input className="f" name="username" autoComplete="username" placeholder="Username" aria-label="Username" required />
-          <input className="f" name="password" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" required />
-          <button className="btn go" disabled={busy}>Sign in</button>
-        </form>
-      )}
+      <h2>Sign in to the {TEAMS[team].name} room</h2>
+      <form className="row" onSubmit={event => {
+        event.preventDefault()
+        const form = new FormData(event.currentTarget)
+        enter(() => passwordLogin(String(form.get('username')), String(form.get('password'))))
+      }}>
+        <input className="f" name="username" autoComplete="username" placeholder="Username" aria-label="Username" required />
+        <input className="f" name="password" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" required />
+        <button className="btn go" disabled={busy}>Sign in</button>
+      </form>
       <button className="link" onClick={back}>All rooms</button>
       {problem && <p role="alert">{problem}</p>}
     </div>
   )
+  const entry = options?.accounts && <>
+    <div id="entry">
+      <button className="btn" onClick={() => open('login')}>Log in</button>
+      {canJoin && <button className="btn go" onClick={() => open('join')}>Create account</button>}
+    </div>
+    {shown && <Account {...shown} room={team ?? undefined} ways={{ email: options.email ?? false, google: options.google ?? null }} onIn={user => onIn(user, true)} onClose={back} />}
+  </>
 
   if (flat) return (
     <div id="in">
-      <header><p className="brand">TeamMind</p><h1>Which room is yours?</h1><p>You only ever see your own team’s documents.</p></header>
+      <header><p className="brand">TeamMind</p><h1>Which room is yours?</h1><p>You only ever see your own team’s documents.</p>{problem && !team && <p role="alert">{problem}</p>}</header>
+      {entry}
       {choose || <div id="doors">{TEAM_IDS.map(id => (
         <section className="door" key={id} style={vars({ '--c': TEAMS[id].c, '--bg': TEAMS[id].bg, '--deep': TEAMS[id].deep })}>
           <h2>{TEAMS[id].name}</h2><div className="row"><button className="btn" onClick={() => setTeam(id)}>Open</button></div>
         </section>))}</div>}
-      <footer>The company, its people and its documents are fictional.</footer>
     </div>
   )
   return (
-    <div id="rooms" onKeyDown={event => { if (event.key === 'Escape' && team) back() }}>
+    <div id="rooms" onKeyDown={event => { if (event.key === 'Escape' && choose) back() }}>
       <canvas ref={canvas} aria-hidden="true" />
       <header className={team ? 'off' : ''}>
         <p className="brand">TeamMind</p>
         <h1>Every team’s knowledge, sealed behind its own glass</h1>
-        <p>TeamMind answers from your team’s documents and never searches another team’s. Step into a room and ask.</p>
+        <p>TeamMind answers from your team’s documents and never searches another team’s. {options?.accounts ? 'Create an account, add your own documents and ask.' : 'Step into a room and ask.'}</p>
         {problem && !team && <p role="alert">{problem}</p>}
       </header>
+      {entry}
       <nav ref={tags} aria-label="Team rooms" />
       {choose}
-      <footer>The company, its people and its documents are fictional.</footer>
     </div>
   )
 }

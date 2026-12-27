@@ -30,6 +30,12 @@ def no_llm_reranking(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def not_the_public_site(monkeypatch):
+    """A developer's .env may say DEMO_LOGIN=true to try the sign-up; a test asks for it itself."""
+    monkeypatch.setattr(settings, "demo_login", False)
+
+
+@pytest.fixture(autouse=True)
 def test_database(monkeypatch):
     """Every test gets its own empty in-memory database, so PostgreSQL is never needed or changed."""
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})

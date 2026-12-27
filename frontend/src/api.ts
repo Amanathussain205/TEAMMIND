@@ -1,4 +1,4 @@
-import type { StreamEvent, User } from './types'
+import type { StreamEvent, TeamId, User } from './types'
 
 /** An error whose message can be shown to the user. */
 export class ApiError extends Error {
@@ -27,7 +27,8 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
     throw new ApiError('TeamMind cannot be reached. Check your connection and try again.', 0)
   }
   if (response.ok) return response
-  if (response.status === 401 && session.token) { session.clear(); onSignedOut() }
+  // A wrong password on the sign-in page is not the end of a visit.
+  if (response.status === 401 && session.token && path !== '/auth/login') { session.clear(); onSignedOut() }
   const body = await response.json().catch(() => null)
   const detail = typeof body?.detail === 'string' ? body.detail
     : response.status === 422 ? 'Please check what you entered.' : 'Something went wrong. Please try again.'
@@ -44,15 +45,34 @@ export const post = async <T>(path: string, body?: unknown): Promise<T> => {
 }
 export const remove = async (path: string) => { await send(path, { method: 'DELETE' }) }
 
-export async function demoLogin(userId: string): Promise<User> {
-  const body = await post<{ access_token: string; user: User }>('/auth/demo', { user_id: userId })
+export async function passwordLogin(username: string, password: string): Promise<User> {
+  const response = await send('/auth/login', { method: 'POST', body: new URLSearchParams({ username, password }) })
+  const body = await response.json()
   session.set(body.access_token)
   return body.user
 }
 
-export async function passwordLogin(username: string, password: string): Promise<User> {
-  const response = await send('/auth/login', { method: 'POST', body: new URLSearchParams({ username, password }) })
-  const body = await response.json()
+export interface NewAccount { name: string; email: string; password: string; team_id: TeamId }
+
+/** Emails a code. `verifyCode` needs the ID; `sent` is false when no mail account is connected (this PC). */
+export const signUp = (account: NewAccount) => post<{ signup_id: string; sent: boolean }>('/auth/signup', account)
+
+export async function verifyCode(signupId: string, code: string): Promise<User> {
+  const body = await post<{ access_token: string; user: User }>('/auth/signup/verify', { signup_id: signupId, code })
+  session.set(body.access_token)
+  return body.user
+}
+
+/** After Google: the user, or only a name when a new person must choose a team first. */
+export async function googleLogin(team?: TeamId): Promise<{ user?: User; name?: string }> {
+  const body = await post<{ access_token?: string; user?: User; name?: string }>('/auth/google', { team_id: team ?? null })
+  if (body.access_token) session.set(body.access_token)
+  return body
+}
+
+/** Moves the account to another team; the server gives a new login for it. */
+export async function changeTeam(team: TeamId): Promise<User> {
+  const body = await post<{ access_token: string; user: User }>('/auth/team', { team_id: team })
   session.set(body.access_token)
   return body.user
 }

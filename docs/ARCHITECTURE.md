@@ -180,6 +180,13 @@ while the server is running, using the same load → split → embed → store s
 - The original file is kept in `storage/uploads/<team>/`. `--reset` clears uploads from the
   database, which gives the exam a clean corpus.
 
+**On the public site** each account has its own private *space*: an empty cupboard that only its owner
+can fill. The pieces go into the PostgreSQL table `document_chunks`
+([private_store.py](../app/ingestion/private_store.py)) instead of Chroma, because the free host wipes
+its disk at every stop. The search works the same way (meaning + exact words + reranking). The space is read
+from the database for every request, never sent by the browser, and checked again on every piece that comes back.
+The demo company is the space `main`; on the public site the code refuses to open it.
+
 Uploaded text is not yet checked for hidden instructions (prompt injection); that is part of the
 March security layer.
 
@@ -235,6 +242,9 @@ send requests to:
 | Endpoint           | What it does                                         |
 | -------------------- | ------------------------------------------------------ |
 | `POST /auth/login` | username + password → token                         |
+| `POST /auth/signup`, `/auth/signup/verify` | public site only: create an account with an emailed code |
+| `GET /auth/google/start`, `POST /auth/google` | public site only: Continue with Google |
+| `POST /auth/team` | public site only: move your account to another team |
 | `GET /auth/me`     | who am I (read from the token)                       |
 | `POST /chat`       | `{"question": "..."}` + token → answer with sources |
 | `POST /documents/upload` | a `.docx` file + token → stored in your team's box |
@@ -372,8 +382,8 @@ tells you your food is coming.
   checks them once more. The asking team sees only the approved text.
 - **Saved chats, gaps, preferences** ([app/api/chat.py](../app/api/chat.py), [app/api/team.py](../app/api/team.py)):
   stored in PostgreSQL. A chat opens only for its owner; everyone else gets "not found".
-- **Public demo** ([app/core/limits.py](../app/core/limits.py)): each visitor gets a private space with a random
-  ID inside the signed token, and a daily number of questions.
+- **Public site** ([app/core/accounts.py](../app/core/accounts.py), [app/core/limits.py](../app/core/limits.py)): nobody
+  enters without an account. Each account gets a private space with a random ID and a daily number of questions.
 
 ### A full example
 
@@ -615,9 +625,11 @@ they show whether something broke.
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
 | [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
+| [test_accounts.py](../tests/test_accounts.py) | An account exists only after its emailed code; codes expire and allow five tries; forged Google answers are refused; accounts are private, limited and exist only on the public site |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |
-| [test_deploy.py](../tests/test_deploy.py) | The index packed for the public site is exactly the corpus: nothing old, nothing missing, no uploads; the online preparation refuses the local database and uses only the packed index (free) |
+| [test_deploy.py](../tests/test_deploy.py) | The demo company is not in the public package or on the website; the online preparation refuses the local database, removes only the demo company and asks first (free) |
+| [test_private_space.py](../tests/test_private_space.py) | A new account starts empty; it finds only its own documents, never another account's, another team's or the demo company's (free) |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make
@@ -641,7 +653,7 @@ passed the team check, which `test_rerank.py` proves.
 | [frontend/](../frontend/)                       | The website (React)                                                                      |
 | [baselines/](../baselines/)                     | The two comparison systems: Generic LLM and Instructed RAG                               |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |
-| [deploy/](../deploy/), `Dockerfile.vercel`       | What the public site needs: the ready-made search index and the recipe that builds the app into one package. Steps: [DEPLOY.md](DEPLOY.md) |
+| [deploy/](../deploy/), `Dockerfile.vercel`       | What the public site needs: the recipe that builds the app into one package. Steps: [DEPLOY.md](DEPLOY.md) |
 | [eval/](../eval/)                               | Exam runner, judge, secret-code planter, question sets and saved results (never indexed) |
 | [docs/](./)                                     | This guide, the readable question lists, the fact register (never indexed)               |
 | [tests/](../tests/)                             | Automatic tests                                                                          |
@@ -670,7 +682,8 @@ shows the empty template.
 | `LANGSMITH_*`                          | **LangSmith** records every AI call (prompt, answer, time) on a website, for debugging |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` | The PostgreSQL connection; `DB_SSLMODE=require` for an online database |
 | `TRANSCRIBE_MODEL`                     | The model that turns a spoken question into text                                       |
-| `DEMO_LOGIN`                           | `true` on the public site: enter without a password, private space per visitor, no uploads |
+| `DEMO_LOGIN`                           | `true` on the public site: accounts only, each with an empty private space for its own documents; the demo company cannot be opened. `false` for the demo company and the evals |
+| `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SMTP_USER`, `SMTP_PASSWORD` | Accounts on the public site: its address, Continue with Google, and the Gmail account that sends the codes |
 | `LIMIT_SPACE`, `LIMIT_ADDRESS`, `LIMIT_SITE` | Paid questions per day on the public site: per visitor, per network, in total    |
 | `CHROMA_DIR`                           | Where the database is stored                                                           |
 | `RETRIEVAL_RERANK`                     | `true` (default): the AI reorders the 20 best hits and keeps 10; `false`: search order  |
@@ -689,8 +702,7 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | ----------------------------------------------------- | -------------------------------------------------------------- |
 | Create the user tables and demo users (once)        | `python -m app.core.seed`                                    |
 | Rebuild the database after a document change        | `python -m app.ingestion.indexer --reset`                    |
-| Rebuild the public site's index too (then commit)   | `python -m app.ingestion.indexer --pack`                     |
-| Prepare the online database (once, a few cents)     | `python -m app.core.prepare_online`                          |
+| Create the online tables, remove the demo company    | `python -m app.core.prepare_online`                          |
 | Re-plant secret codes after editing a document      | `python -m eval.plant_codes`, then rebuild the database      |
 | Run all tests                                       | `pytest`                                                     |
 | Build the website (once, and after changing it)     | `cd frontend; npm install; npm run build; cd ..`             |
@@ -718,7 +730,7 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 | Dec (done)      | Comparison systems                      | Done Dec 26, now frozen: no documents 0%, all teams in one box 73%, TeamMind 88% correct |
 | Dec (done)      | Team profiles                           | Built, reviewed and approved Dec 25. They can go into the prompt but stay off: they won 6, then 9 of 15 blind style comparisons, and the target was 10 |
 | Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
-| Dec (built)     | Volume 1: a public website              | Built Dec 26 with chats, voice, Compare and more. Packaged Dec 27 for Vercel and Neon, both free. **Next step:** put it online, with usage limits, uploads off and only the fictional data ([DEPLOY.md](DEPLOY.md)). No new website features after that |
+| Dec (built)     | Volume 1: a public website              | Built Dec 26 with chats, voice, Compare and more. Packaged Dec 27 for Vercel and Neon, both free. Online since Dec 27: accounts only, own documents, no demo company |
 | Jan             | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, using the saved chats |
 | Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |
 | Mar             | Supervisor and security                 | A supervisor that sends work to the right team agent; prompt-injection guards; an Approvals page for agent actions |

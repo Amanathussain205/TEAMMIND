@@ -2,6 +2,7 @@
 
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -68,13 +69,26 @@ class Settings(BaseSettings):
     # Voice questions (app/rag/voice.py). The older OpenAI transcription models stop on 2027-02-26.
     transcribe_model: str = "gpt-transcribe"
 
-    # Public demo: one-click login as a demo user, each visitor in a private space (app/core/auth.py).
+    # The public site: only accounts people created themselves can log in, each in a private space that
+    # starts empty (app/core/accounts.py). The demo company does not exist there: its people are refused
+    # and the retriever will not open its documents.
     demo_login: bool = False
     # Paid questions per day: for one visitor space, for one network address and for the whole site.
-    # They count for demo visitors only; normal accounts are not limited.
+    # They count for those accounts only.
     limit_space: int = 25
     limit_address: int = 60
     limit_site: int = 100
+
+    # For those accounts; used only with demo_login.
+    # The site's own address: Google sends people back to it, and https makes the cookies secure.
+    public_url: str = "http://127.0.0.1:8000"
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    # The Gmail account that sends the codes, with an app password (not the normal password).
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
 
     corpus_dir: str = "data/corpus"
     manifest_path: str = "data/corpus/manifest.csv"
@@ -83,10 +97,25 @@ class Settings(BaseSettings):
     # overdue?") are answered from the real calendar. Empty means the real date.
     reference_date: str = "2027-03-03"
 
+    @property
+    def site_url(self) -> str:
+        return self.public_url.rstrip("/")
+
+    @property
+    def is_local(self) -> bool:
+        return urlsplit(self.public_url).hostname in ("127.0.0.1", "localhost")
+
 
 settings = Settings() # type: ignore
 
 
 def reference_date() -> date:
-    """The assistant's "today": REFERENCE_DATE, or the real date when it is empty."""
-    return date.fromisoformat(settings.reference_date) if settings.reference_date else date.today()
+    """The assistant's "today": REFERENCE_DATE for the demo company, otherwise the real date."""
+    if settings.demo_login or not settings.reference_date:
+        return date.today()
+    return date.fromisoformat(settings.reference_date)
+
+
+def workplace() -> str:
+    """How a prompt names the company. Accounts on the public site have not told us theirs."""
+    return "" if settings.demo_login else " at Nimbleleaf Software"

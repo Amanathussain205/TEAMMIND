@@ -10,7 +10,7 @@ import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 
 
 const TEAMS = [{ id: 'dev', name: 'Development', color: '#7fa8ff' }, { id: 'sales', name: 'Sales', color: '#ffb066' }, { id: 'social', name: 'Social Media', color: '#ff8fbe' }];
-const DOCS = ['Team handbook', 'Meeting notes', 'Monthly report', 'Working rules', 'Planning record', 'Templates', 'Weekly update', 'Project plan', 'Checklist', 'Guidelines', 'Review notes'].map(name => [name, 'Team document', '2027']);
+const SHEETS = 11; // blank sheets per room: decoration only, without words
 
 /** Draws the scene until destroy(). Calls onEnter(teamId) when a room is chosen. Throws if WebGL is missing. */
 export function mountRooms({ canvas, tags, onEnter }) {
@@ -63,12 +63,10 @@ const beamMat = color => new THREE.ShaderMaterial({ transparent: true, depthWrit
 
 /* ---------- paper ---------- */
 const INK = '#23252b';
-function wrap(g, text, x, y, max, lh, draw) { let line = '', n = 0; for (const w of text.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > max && line) { draw(line, x, y + n++ * lh); line = w; } else line = t; } draw(line, x, y + n++ * lh); return y + n * lh; }
-function paint(cv, doc, i) {
-  const g = cv.getContext('2d'), w = cv.width, h = cv.height, u = w / 100, x = 9 * u, m = 82 * u, F = '"Host Grotesk Variable",sans-serif';
-  g.fillStyle = '#f1eee6'; g.fillRect(0, 0, w, h); g.fillStyle = INK; g.textBaseline = 'top';
-  g.font = `600 ${7.2 * u}px ${F}`; let y = wrap(g, doc[0], x, 9 * u, m, 8.2 * u, (t, a, b) => g.fillText(t, a, b));
-  g.font = `400 ${3.7 * u}px ${F}`; g.fillStyle = '#5d6069'; g.fillText(`${doc[1]}, ${doc[2]}`, x, y + 2 * u); y += 10 * u;
+function paint(cv, i) {
+  const g = cv.getContext('2d'), w = cv.width, h = cv.height, u = w / 100, x = 9 * u, m = 82 * u;
+  g.fillStyle = '#f1eee6'; g.fillRect(0, 0, w, h); g.fillStyle = INK; let y = 9 * u;
+  g.fillRect(x, y, m * (.45 + (i * 37 % 40) / 100), 5 * u); y += 11 * u;
   g.fillStyle = INK; g.fillRect(x, y, m, .5 * u); y += 6 * u;
   let k = i * 31 + 5; const r = () => (k = (k * 137 + 41) % 997) / 997;
   const bars = to => { g.fillStyle = '#c9c5ba'; while (y < to) { g.fillRect(x, y, m * (r() < .2 ? .35 + r() * .3 : .86 + r() * .14), 1.7 * u); y += 4.6 * u; } };
@@ -78,11 +76,11 @@ const makeTex = (w, h) => { const c = document.createElement('canvas'); c.width 
 const paperGeo = new THREE.PlaneGeometry(.64, .9, 8, 1);
 { const p = paperGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, -.35 * p.getX(i) ** 2); }
 const papers = [];
-function addPaper(doc, room, home, rot) {
-  const tex = makeTex(256, 360); paint(tex.image, doc, papers.length);
+function addPaper(room, home, rot) {
+  const tex = makeTex(256, 360); paint(tex.image, papers.length);
   const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false });
   const mesh = new THREE.Mesh(paperGeo, mat); scene.add(mesh);
-  const p = { doc, room, home, rot, mesh, mat, tex, glow: 0, seed: rnd() * 9 }; papers.push(p); return p;
+  const p = { room, home, rot, mesh, mat, tex, glow: 0, seed: rnd() * 9 }; papers.push(p); return p;
 }
 
 /* ---------- rooms ---------- */
@@ -102,7 +100,7 @@ const rooms = TEAMS.map((team, i) => {
   const light = new THREE.PointLight(color, 0, 9, 1.6); light.position.set(0, H / 2 - .5, 1.2);
   g.add(glass, air, beam, lamp, top, bot, light); scene.add(pool);
   const room = { team, i, color, g, glass, air, beam, lamp, lampMat, pool, light, on: 0, onTo: 0, frost: 0, open: 0, hover: false };
-  DOCS.forEach((doc, n) => { const col = n % 4, row = Math.floor(n / 4); addPaper(doc, room, new THREE.Vector3(-1.35 + col * .9 + (rnd() - .5) * .3, 1.35 - row * 1.25 + (rnd() - .5) * .35, -1.1 + ((n * 7) % 5) * .55), new THREE.Euler((rnd() - .5) * .16, (rnd() - .5) * .9, (rnd() - .5) * .16)); });
+  for (let n = 0; n < SHEETS; n++) { const col = n % 4, row = Math.floor(n / 4); addPaper(room, new THREE.Vector3(-1.35 + col * .9 + (rnd() - .5) * .3, 1.35 - row * 1.25 + (rnd() - .5) * .35, -1.1 + ((n * 7) % 5) * .55), new THREE.Euler((rnd() - .5) * .16, (rnd() - .5) * .9, (rnd() - .5) * .16)); }
   const b = document.createElement('button'); b.type = 'button'; b.className = 'tag'; b.style.setProperty('--c', team.color); b.innerHTML = `<b>${team.name}</b><span>Open this room</span>`;
   b.onclick = () => { enter(i); onEnter(team.id); }; b.onpointerenter = b.onfocus = () => room.hover = true; b.onpointerleave = b.onblur = () => room.hover = false; tags.append(b); room.tag = b;
   return room;
@@ -204,7 +202,6 @@ function frame(now) {
 }
 addEventListener('resize', layout); layout();
 cam.p.copy(cam.tp).add(new THREE.Vector3(-3.5, -1.4, calm.matches ? 0 : 7)); cam.l.copy(cam.tl); if (calm.matches) cam.p.copy(cam.tp);
-document.fonts.load('600 20px "Host Grotesk Variable"').then(() => { for (const [i, p] of papers.entries()) { paint(p.tex.image, p.doc, i); p.tex.needsUpdate = true; } });
 requestAnimationFrame(t => { last = t; frame(t); });
 
 return {

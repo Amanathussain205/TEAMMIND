@@ -36,7 +36,7 @@ def prompts(monkeypatch) -> list[str]:
     doc = Document(page_content="The context.", metadata={
         "source": "s", "document_title": "t", "section": "x", "chunk_id": "c", "collection": "sales",
         "score": 0.9, "confidential": False, "illustrative_data": False})
-    monkeypatch.setattr(chain, "get_retriever", lambda team_id, k: RunnableLambda(lambda q: [doc]))
+    monkeypatch.setattr(chain, "get_retriever", lambda team_id, k, space: RunnableLambda(lambda q: [doc]))
     monkeypatch.setattr(chain, "answer_llm", lambda: RunnableLambda(reply))
     return seen
 

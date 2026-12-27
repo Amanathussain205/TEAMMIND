@@ -44,7 +44,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
 | Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2`. Next: Volume 1 |
-| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment with usage limits, uploads off and only the fictional data. Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). **Features frozen 27 Dec (user's decision): fixes only, propose nothing new; deploy, then the January agent.** Hosting: Vercel + Neon, both free; packaged and pushed 27 Dec. Next: the user follows `docs/DEPLOY.md` from step 2 (Neon). Open: first deployment, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
+| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment with usage limits, accounts only and no demo company (each account starts empty and adds its own documents). Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). **Features frozen 27 Dec (user's decision; lifted once the same day for accounts: email code + Google sign-in): fixes only, propose nothing new; deploy, then the January agent.** Hosting: Vercel + Neon, both free; packaged and pushed 27 Dec. First version online 27 Dec; the same day accounts-only with own documents and no demo company was built (user's decision), to be pushed. Open: push it, run `prepare_online`, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
 | Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals, added to the Volume 1 site | Not started |
 | Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
 | Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
@@ -70,8 +70,7 @@ the repo root as modules.
 pip install -r requirements-dev.txt
 python -m app.core.seed                     # create PostgreSQL tables + demo users (safe to repeat)
 python -m app.ingestion.indexer --reset    # rebuild Chroma index after corpus/loader/splitter changes
-python -m app.ingestion.indexer --pack     # the same for the public site (deploy/index, committed)
-python -m app.core.prepare_online           # fill the online database once (.env.online; a few cents)
+python -m app.core.prepare_online           # online tables + remove the demo company (.env.online; asks first, free)
 pytest                                      # all tests
 pytest tests/test_splitter.py::<name>       # one test
 uvicorn app.main:app --reload               # API, docs at http://127.0.0.1:8000/docs
@@ -87,7 +86,7 @@ python -m eval.compare_profiles             # access check + blind style compari
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
 
-Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles`, `test_approve`, `test_profile_prompt`, `test_baselines`, `test_rerank`, `test_chats`, `test_team_features` and `test_deploy` are
+Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles`, `test_approve`, `test_profile_prompt`, `test_baselines`, `test_rerank`, `test_chats`, `test_team_features`, `test_accounts`, `test_private_space` and `test_deploy` are
 offline and free. `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in
 `test_parent_retrieval` need the built index in `storage/chroma` and an OpenAI key (embeddings).
 `tests/conftest.py` turns reranking off for every test (autouse fixture); a test that wants it
@@ -130,8 +129,11 @@ prompt must stay exactly the one without profiles.
 starting with `DEMO_PASSWORD`),
 JWT login; `POST /chat` takes only `question` (`extra="forbid"`), team comes from the token. `chat.py` also has streaming,
 saved chats, feedback, Word export and voice; `team.py` has profile, preferences, gaps, insights and requests between
-teams. Rows are filtered by owner or by space + team. `space` is `main`, or a random ID per visitor when `DEMO_LOGIN=true`;
-`paid()` / `spend()` must guard every endpoint that costs money.
+teams. Rows are filtered by owner or by space + team. `space` is `main`, or a random ID per account when `DEMO_LOGIN=true` (the public site: nobody enters without an own account);
+On the public site the demo company does not exist: the retriever refuses `main` there (so evals and builders need `DEMO_LOGIN=false`), and
+an account sees only its own uploads, kept in `document_chunks` (`app/ingestion/private_store.py`). Pass `space=user.space` with every `team_id`.
+Self-made accounts
+(`app/core/accounts.py`, `google.py`, `mail.py`) exist only then; their space comes from the database, so limits apply. `paid()` / `spend()` must guard every endpoint that costs money.
 
 **Models**: answering and reranking use `LLM_EFFORT` (`answer_llm`); the frozen baselines and the insights use `get_llm`
 without it, so keep both. `index_note` (`uploads.py`) turns the answer to a gap into a team document.
@@ -139,7 +141,7 @@ without it, so keep both. `index_note` (`uploads.py`) turns the answer to a gap 
 **Website features** (`app/rag`): `stream_answer` (same prompt as `answer_question` unless there is history, Urdu or a
 preference), `followup.py`, `passages.py`, `insights.py` (every value needs a quote found in code), `requests.py` (drafts
 use `exclude_confidential`; `check_reply` runs before anything leaves), `voice.py`, `export.py`. `team_documents(team_id)`
-in the retriever gives a team's whole document set with the same team check. Deployment: `docs/DEPLOY.md` (`Dockerfile.vercel`; the packed index in `deploy/index` must match the corpus, `test_deploy` checks it; `prepare_online` uses only `.env.online`).
+in the retriever gives a team's whole document set with the same team check. Deployment: `docs/DEPLOY.md` (`Dockerfile.vercel` must never copy `data/` or an index, `test_deploy` checks it; `prepare_online` uses only `.env.online`).
 
 **Eval** (`eval/`): `run_eval.py` runs 67 dev questions (v0.1 sample of 36 + table/multi_hop/
 temporal), scores strict match, `retrieval_hit`, `evidence_hit`, leaks; `judge.py` grades
@@ -177,7 +179,7 @@ in-memory collection, plain top-5 vector search, a hand-written team instruction
   features beyond the proposal unless they clearly pay off. Ask before adding a dependency.
 - **API budget is tight** (student budget). Prefer `--no-judge` / `--regrade` runs, don't run full
   judged evals casually, and say roughly what a paid run will cost before running it.
-- Changing the embedding model, loader or splitter requires `indexer --reset` and `indexer --pack`.
+- Changing the embedding model, loader or splitter requires `indexer --reset`.
 - Pin exact versions in `requirements.txt`.
 - Never print, copy or commit `.env`; use `.env.example` to document new settings.
 

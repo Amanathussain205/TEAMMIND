@@ -1,6 +1,6 @@
 """Everything around a team's knowledge: profile, preferences, gaps, insights and cross-team requests.
 
-Rows are filtered by the team in the JWT and by the user's space, so demo visitors never see each other.
+Rows are filtered by the team in the JWT and by the user's space, so accounts on the public site never see each other.
 """
 
 from datetime import datetime, timezone
@@ -8,12 +8,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import and_, select
 
-from app.api.auth import CurrentUser
+from app.api.auth import CurrentUser, address_of
 from app.api.chat import paid
 from app.core.auth import User
-from app.core.database import DecisionRow, GapRow, PreferenceRow, RequestRow, UserRow, get_session
+from app.core.database import AccountRow, DecisionRow, GapRow, PreferenceRow, RequestRow, UserRow, get_session
 from app.core.limits import spend
 from app.ingestion.uploads import InvalidDocument, index_note
 from app.profiles.store import load_approved
@@ -32,6 +32,13 @@ class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+def _teammate(user: User):
+    """The people of the team. An account on the public site is alone: all others are strangers to it."""
+    if user.is_visitor:
+        return UserRow.user_id == user.user_id
+    return and_(UserRow.team_id == user.team_id, UserRow.user_id.not_in(select(AccountRow.user_id)))
+
+
 # ---- profile and personal preferences ----
 
 @router.get("/profile")
@@ -39,7 +46,7 @@ def profile(user: CurrentUser) -> dict:
     """The team's approved writing profile, and the teammates a gap can be given to."""
     approved = load_approved(user.team_id)
     with get_session() as session:
-        names = session.scalars(select(UserRow.name).where(UserRow.team_id == user.team_id).order_by(UserRow.name))
+        names = session.scalars(select(UserRow.name).where(_teammate(user)).order_by(UserRow.name))
         return {"profile": approved.model_dump() if approved else None, "teammates": list(names)}
 
 
@@ -103,7 +110,7 @@ def change_gap(gap_id: int, change: GapChange, user: CurrentUser) -> dict:
         if row is None or row.space != user.space or row.team_id != user.team_id:
             raise HTTPException(404, "Gap not found")
         if change.status == "assigned" and session.scalar(select(UserRow.user_id).where(
-                UserRow.team_id == user.team_id, UserRow.name == (change.assignee or ""))) is None:
+                _teammate(user), UserRow.name == (change.assignee or "")).limit(1)) is None:
             raise HTTPException(422, "Choose someone from your own team")
         row.status = change.status
         row.assignee = change.assignee if change.status == "assigned" else None
@@ -117,15 +124,14 @@ class GapAnswer(Body):
 
 
 @router.post("/gaps/{gap_id}/answer")
-def answer_gap(gap_id: int, body: GapAnswer, user: CurrentUser) -> dict:
+def answer_gap(gap_id: int, body: GapAnswer, user: CurrentUser, request: Request) -> dict:
     """Write down what the documents were missing. It becomes a document of the team, so the next
     person who asks gets an answer with a source and the writer's name."""
-    if user.is_visitor:
-        raise HTTPException(403, "Adding documents is off in the public demo")
     with get_session() as session:
         row = session.get(GapRow, gap_id)
         if row is None or row.space != user.space or row.team_id != user.team_id:
             raise HTTPException(404, "Gap not found")
+        spend(user, address_of(request))
         try:
             index_note(row.id, row.question, body.text, user)
         except InvalidDocument as error:
@@ -148,6 +154,8 @@ class CompareRequest(Body):
 
 def _run(insight: Insight, user: User, request: Request) -> dict:
     """The saved result if the documents have not changed; otherwise one paid call."""
+    if not insight.documents:
+        raise HTTPException(422, "Add a document first")
     saved = insight.saved()
     if saved is None:
         spend(user, request.client.host if request.client else "unknown", INSIGHT_COST)
@@ -160,23 +168,23 @@ def saved_comparison(user: CurrentUser) -> dict:
     """The team's usual comparison, with its result when it is already there. Free."""
     subject, questions = PRESETS[user.team_id]
     return {"subject": subject, "questions": questions,
-            "result": CompareTable(user.team_id, subject=subject, questions=questions).saved()}
+            "result": CompareTable(user.team_id, user.space, subject=subject, questions=questions).saved()}
 
 
 @router.post("/insights/compare")
 def compare(body: CompareRequest, user: CurrentUser, request: Request) -> dict:
     questions = list(dict.fromkeys(clean_words(q) for q in body.questions))
-    return _run(CompareTable(user.team_id, subject=clean_words(body.subject), questions=questions), user, request)
+    return _run(CompareTable(user.team_id, user.space, subject=clean_words(body.subject), questions=questions), user, request)
 
 
 @router.get("/insights/timeline")
 def saved_timeline(user: CurrentUser) -> dict:
-    return {"result": ThenAndNow(user.team_id).saved()}
+    return {"result": ThenAndNow(user.team_id, user.space).saved()}
 
 
 @router.post("/insights/timeline")
 def timeline(user: CurrentUser, request: Request) -> dict:
-    return _run(ThenAndNow(user.team_id), user, request)
+    return _run(ThenAndNow(user.team_id, user.space), user, request)
 
 
 def _with_decisions(result: dict | None, user: User) -> dict | None:
@@ -191,12 +199,12 @@ def _with_decisions(result: dict | None, user: User) -> dict | None:
 
 @router.get("/insights/conflicts")
 def saved_conflicts(user: CurrentUser) -> dict:
-    return {"result": _with_decisions(ConflictCheck(user.team_id).saved(), user)}
+    return {"result": _with_decisions(ConflictCheck(user.team_id, user.space).saved(), user)}
 
 
 @router.post("/insights/conflicts")
 def check_conflicts(user: CurrentUser, request: Request) -> dict:
-    return _with_decisions(_run(ConflictCheck(user.team_id), user, request), user)
+    return _with_decisions(_run(ConflictCheck(user.team_id, user.space), user, request), user)
 
 
 class Decision(Body):
@@ -207,7 +215,7 @@ class Decision(Body):
 @router.post("/insights/conflicts/decide")
 def decide_conflict(body: Decision, user: CurrentUser) -> dict:
     """Record who decided what. Documents and answers are not changed by this."""
-    result = ConflictCheck(user.team_id).saved()
+    result = ConflictCheck(user.team_id, user.space).saved()
     if result is None or body.key not in {c["key"] for c in result["conflicts"]}:
         raise HTTPException(404, "Conflict not found")
     with get_session() as session:
@@ -241,11 +249,11 @@ def _view(row: RequestRow, team_id: str) -> dict:
     return {**shown, "draft": row.draft} if team_id == row.to_team else shown
 
 
-def _add_draft(request_id: int, question: str, to_team: str) -> None:
+def _add_draft(request_id: int, question: str, to_team: str, space: str) -> None:
     """Runs after the response, so the asking team does not wait and learns nothing from the delay."""
     draft = {"text": "", "sources": []}
     try:
-        draft = draft_reply(question, to_team) or draft
+        draft = draft_reply(question, to_team, space) or draft
     finally:
         with get_session() as session:
             row = session.get(RequestRow, request_id)
@@ -273,7 +281,7 @@ def ask_team(body: NewRequest, user: CurrentUser, tasks: BackgroundTasks) -> dic
                          asked_by=user.name, question=body.question)
         session.add(row)
         session.commit()
-        tasks.add_task(_add_draft, row.id, body.question, body.to_team)
+        tasks.add_task(_add_draft, row.id, body.question, body.to_team, user.space)
         return _view(row, user.team_id)
 
 
@@ -284,7 +292,7 @@ def decide_request(request_id: int, body: RequestDecision, user: CurrentUser) ->
         raise HTTPException(422, "Write the reply first")
     if body.approve:
         try:
-            check_reply(body.reply, user.team_id)
+            check_reply(body.reply, user.team_id, user.space)
         except NotAllowedToShare as error:
             raise HTTPException(422, str(error)) from error
     with get_session() as session:

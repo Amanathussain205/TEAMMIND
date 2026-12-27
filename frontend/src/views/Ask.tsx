@@ -6,17 +6,12 @@ import { Icon } from '../icons'
 import { plainText } from '../markdown'
 import { fromSource, Paper } from '../Paper'
 import { niceDate, others, TEAMS } from '../teams'
-import type { Answer, DocumentItem, Message, Source, TeamId } from '../types'
+import type { Answer, DocumentItem, Message, Source } from '../types'
 import { useRecorder } from '../useRecorder'
 
 export interface Chat { id: number | null; messages: Message[] }
 export const emptyChat: Chat = { id: null, messages: [] }
 
-const EXAMPLES: Record<TeamId, string[]> = {
-  dev: ['Why was SS-1207 classified as P2 rather than P1?', 'Has v3.3 actually been released?', 'When is the v4.0 release-candidate review now scheduled?'],
-  sales: ['What would Green Valley Superstore pay for Pro, monthly and yearly?', 'Prepare me for a call with Al-Noor Mart', 'Write a follow-up email to Green Valley Superstore'],
-  social: ['Can we still use #DukaanSmart?', 'How many Instagram posts per week should we publish?', 'Write a LinkedIn post about the Dukaan Digital campaign'],
-}
 const ABOUT_CHANGE = /\b(still|changed?|changes|previous(ly)?|before|old|used to|earlier|anymore|now)\b/i
 let nextKey = 1
 
@@ -166,7 +161,7 @@ function PastChats({ current, started }: { current: number | null; started: bool
 
 /** The start page: ideas to ask, and what waits for this team. */
 function Start({ onAsk }: { onAsk: (question: string) => void }) {
-  const { user, counts, go, read } = useRoom()
+  const { user, personal, counts, go, read } = useRoom()
   const { data: documents } = useLoad(() => get<DocumentItem[]>('/documents'))
   const newest = documents?.filter(d => !d.superseded).slice(0, 5) ?? []
   const waiting = ([
@@ -177,8 +172,9 @@ function Start({ onAsk }: { onAsk: (question: string) => void }) {
   return (
     <div className="home">
       <h1>What do you need, {user.name.split(' ')[0]}?</h1>
-      <p className="lead">Answers come only from {TEAMS[user.team_id].name} documents and the shared company overview.</p>
-      <div className="sug">{EXAMPLES[user.team_id].map(q => <button key={q} onClick={() => onAsk(q)}>{q}<Icon name="ask" /></button>)}</div>
+      <p className="lead">{documents?.length === 0 ? `Your ${TEAMS[user.team_id].name} room is empty. Add a document, then ask about it.` : personal ? `Answers come only from the documents you added to ${TEAMS[user.team_id].name}.` : `Answers come only from ${TEAMS[user.team_id].name} documents and the shared company overview.`}</p>
+      {documents?.length === 0 && <div className="row start"><button className="btn go" onClick={() => go('docs')}>Add your first document</button></div>}
+      <div className="sug">{newest.slice(0, 3).map(d => `What are the main points of ${d.title}?`).map(q => <button key={q} onClick={() => onAsk(q)}>{q}<Icon name="ask" /></button>)}</div>
       <div className={waiting.length ? 'below' : 'below alone'}>
       {waiting.length > 0 && <section className="waits">
         <h2>Waiting for your team</h2>
@@ -261,7 +257,7 @@ function HowItSearched({ result, question }: { result: Answer; question: string 
     <ol className="pane rec">
       {trace.query !== question && <li><b>Question</b><span>Searched as: {trace.query}</span></li>}
       <li><b>Rooms</b><div className="rooms">
-        <span className="open">{TEAMS[user.team_id].name}</span><span className="open">Shared overview</span>
+        <span className="open">{TEAMS[user.team_id].name}</span>{trace.collections.includes('shared') && <span className="open">Shared overview</span>}
         {others(user.team_id).map(id => <span className="shut" key={id}>{TEAMS[id].name}, never opened</span>)}
       </div></li>
       <li><b>Search</b><span>By meaning and by exact words: {trace.found} passages found</span></li>

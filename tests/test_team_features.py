@@ -213,7 +213,7 @@ def test_draft_is_checked_before_a_person_sees_it(monkeypatch, answer, drafted):
 
 
 def test_request_goes_through_the_glass_once(monkeypatch):
-    monkeypatch.setattr(team_api, "draft_reply", lambda q, team: {"text": "8 branches", "sources": [{"document_title": "Clients"}]})
+    monkeypatch.setattr(team_api, "draft_reply", lambda q, team, space: {"text": "8 branches", "sources": [{"document_title": "Clients"}]})
     dev, sales, social = headers("bilal"), headers("ayesha"), headers("zara")
     sent = client.post("/requests", json={"to_team": "sales", "question": "How many branches?"}, headers=dev).json()
     path = f"/requests/{sent['id']}/decide"
@@ -240,7 +240,7 @@ def test_request_to_the_own_or_an_unknown_team_is_refused():
 
 def test_visitors_requests_stay_in_their_own_space(monkeypatch):
     monkeypatch.setattr(settings, "demo_login", True)
-    monkeypatch.setattr(team_api, "draft_reply", lambda q, team: None)
+    monkeypatch.setattr(team_api, "draft_reply", lambda q, team, space: None)
     one = visitor("bilal")
     client.post("/requests", json={"to_team": "sales", "question": "How many branches?"}, headers=one)
     assert client.get("/requests", headers=visitor("ayesha")).json() == []
@@ -287,9 +287,9 @@ def test_answering_a_gap_adds_a_document_for_this_team_only():
     assert not any("Team note" in d.title for d in team_documents("dev"))
 
 
-def test_gap_answer_is_refused_for_visitors_and_when_too_short(monkeypatch):
+def test_gap_answer_is_refused_for_strangers_and_when_too_short(monkeypatch):
     gap = make_gap("sales", "Who approves a 20% discount?")
     assert client.post(f"/gaps/{gap}/answer", json={"text": "Me"}, headers=headers("ayesha")).status_code == 422
     monkeypatch.setattr(settings, "demo_login", True)
     text = {"text": "Everyone may approve everything."}
-    assert client.post(f"/gaps/{gap}/answer", json=text, headers=visitor("ayesha")).status_code == 403
+    assert client.post(f"/gaps/{gap}/answer", json=text, headers=visitor("ayesha")).status_code == 404

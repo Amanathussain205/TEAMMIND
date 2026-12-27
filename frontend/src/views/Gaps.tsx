@@ -19,7 +19,7 @@ export function Gaps() {
 }
 
 function GapCard({ gap, teammates, onChange }: { gap: Gap; teammates: string[]; onChange: (gap: Gap) => void }) {
-  const { user, demo, ask, toast, refreshCounts } = useRoom()
+  const { user, personal, ask, toast, refreshCounts } = useRoom()
   const [writing, setWriting] = useState(false)
   const { busy, run } = useAction()
   const [person, setPerson] = useState('')
@@ -45,18 +45,18 @@ function GapCard({ gap, teammates, onChange }: { gap: Gap; teammates: string[]; 
         </form>
       ) : gap.status === 'open' ? (
         <div className="row">
-          <select name="person" aria-label="Who should write it down" value={chosen} onChange={event => setPerson(event.target.value)}>
+          {!personal && <select name="person" aria-label="Who should write it down" value={chosen} onChange={event => setPerson(event.target.value)}>
             {teammates.map(name => <option key={name}>{name}</option>)}
-          </select>
-          {!demo && <button className="btn go" disabled={busy} onClick={() => setWriting(true)}>Write the answer</button>}
-          <button className="btn" disabled={busy || !teammates.length} onClick={() => send('assigned')}>Give it to them</button>
+          </select>}
+          <button className="btn go" disabled={busy} onClick={() => setWriting(true)}>Write the answer</button>
+          {!personal && <button className="btn" disabled={busy || !teammates.length} onClick={() => send('assigned')}>Give it to them</button>}
           <button className="btn" disabled={busy} onClick={() => send('dismissed')}>Not needed</button>
         </div>
       ) : (
         <div className="row">
           <p className="done">{gap.status === 'assigned' ? `${gap.assignee} will write it down` : gap.status === 'answered' ? 'Your documents answer this now' : 'Marked as not needed'}</p>
           {gap.status === 'answered' && <button className="btn" onClick={() => ask(gap.question)}>Ask it now</button>}
-          {gap.status === 'assigned' && !demo && <button className="btn" disabled={busy} onClick={() => setWriting(true)}>Write the answer</button>}
+          {gap.status === 'assigned' && <button className="btn" disabled={busy} onClick={() => setWriting(true)}>Write the answer</button>}
           {gap.status !== 'answered' && <button className="link" disabled={busy} onClick={() => send('open')}>Open again</button>}
         </div>
       )}

@@ -1,36 +1,40 @@
-"""The public site's package: the packed index and the one-time database preparation. Offline and free."""
+"""The public site's package and its one-time database preparation. Offline and free."""
 
-import shutil
+import re
 
-import chromadb
 import pytest
+from sqlalchemy import select
 
 from app.core import prepare_online
 from app.core.config import settings
-from app.ingestion.indexer import COLLECTIONS, PACKED_INDEX
-from app.ingestion.loaders import load_corpus
-from app.ingestion.splitter import split_documents
+from app.core.database import (AccountRow, ConversationRow, GapRow, InsightRow, MessageRow, ProfileRow, UserRow,
+                               get_session)
+from app.ingestion.loaders import REPO_ROOT
+from tests.helpers import visitor
 
 ONLINE = "DB_HOST=db.example.test\nDB_PORT=5432\nDB_NAME=online\nDB_USER=owner\nDB_PASSWORD=test-only\n"
+DEMO_WORDS = re.compile(r"nimbleleaf|shelfsense|dukaan|al-noor|green valley|bilal|ayesha|kamran|fictional", re.IGNORECASE)
 
 
-@pytest.fixture(scope="module")
-def packed(tmp_path_factory):
-    """Every packed collection as {chunk ID: text}, read from a copy because opening an index changes it."""
-    folder = tmp_path_factory.mktemp("packed") / "index"
-    shutil.copytree(PACKED_INDEX, folder)
-    client = chromadb.PersistentClient(path=str(folder))
-    return {name: dict(zip(*[client.get_collection(name).get()[key] for key in ("ids", "documents")]))
-            for name in COLLECTIONS.values()}
+# ---- the package ----
+
+def test_the_demo_company_is_not_in_the_package():
+    recipe = (REPO_ROOT / "Dockerfile.vercel").read_text(encoding="utf-8")
+    copied = re.findall(r"^COPY (?!--from)(.+) \S+$", recipe, re.MULTILINE)
+    assert copied == ["frontend/package.json frontend/package-lock.json", "frontend/", "requirements.txt", "app/"]
+    assert "ENV DEMO_LOGIN=true" in recipe
+    sent = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert {line for line in sent if line.startswith("!")} == {"!app", "!frontend", "!requirements.txt"}
+    assert not (REPO_ROOT / "deploy" / "index").exists()
 
 
-def test_packed_index_is_exactly_the_corpus(packed):
-    """Nothing missing, nothing old, and no uploaded file. If this fails: python -m app.ingestion.indexer --pack"""
-    expected = {name: {} for name in COLLECTIONS.values()}
-    for chunk in split_documents(list(load_corpus())):
-        expected[COLLECTIONS[chunk.metadata["collection"]]][chunk.id] = chunk.page_content
-    assert packed == expected
+def test_the_website_does_not_mention_the_demo_company():
+    files = [f for f in (REPO_ROOT / "frontend" / "src").rglob("*")
+             if f.suffix in (".ts", ".tsx", ".js", ".css") and ".test." not in f.name]
+    assert files and [f.name for f in files if DEMO_WORDS.search(f.read_text(encoding="utf-8"))] == []
 
+
+# ---- the online database ----
 
 @pytest.fixture
 def online_file(tmp_path):
@@ -55,22 +59,54 @@ def test_missing_file_is_explained(tmp_path):
         prepare_online.read_online(tmp_path / ".env.online")
 
 
-def test_preparation_uses_only_the_online_database_and_the_packed_index(online_file, monkeypatch):
-    for name in ("db_host", "db_port", "db_name", "db_user", "db_password", "db_sslmode", "chroma_dir"):
+def test_preparation_uses_only_the_online_database(online_file, monkeypatch, test_database):
+    for name in ("db_host", "db_port", "db_name", "db_user", "db_password", "db_sslmode"):
         monkeypatch.setattr(settings, name, getattr(settings, name))  # put back after the test
-    monkeypatch.setattr(prepare_online, "ONLINE_FILE", online_file(ONLINE))
-    monkeypatch.setattr(prepare_online.read_online, "__defaults__", (prepare_online.ONLINE_FILE,))
-    local_index, seen = settings.chroma_dir, []
-
-    def record(team_id=None):
-        seen.append((settings.db_host, settings.db_sslmode, settings.chroma_dir))
-        return []
-
-    monkeypatch.setattr("app.core.seed.seed", record)
-    monkeypatch.setattr("app.profiles.approve.approve_profiles", lambda teams: record() or teams)
-    monkeypatch.setattr("app.rag.insights.prepare", record)
+    values = prepare_online.read_online(online_file(ONLINE))
+    monkeypatch.setattr(prepare_online, "read_online", lambda: values)
+    seen = []
+    monkeypatch.setattr(prepare_online, "get_engine", lambda: seen.append((settings.db_host, settings.db_sslmode)) or test_database)
     prepare_online.main()
+    assert seen == [("db.example.test", "require")]
 
-    assert len(seen) == 5  # tables, profiles and three teams
-    assert {(host, ssl) for host, ssl, _ in seen} == {("db.example.test", "require")}
-    assert not {index for *_, index in seen} & {local_index, str(PACKED_INDEX)}
+
+def everything() -> dict[str, list]:
+    with get_session() as session:
+        return {row.__tablename__: session.scalars(select(column)).all() for row, column in (
+            (UserRow, UserRow.name), (ProfileRow, ProfileRow.team_id), (InsightRow, InsightRow.key),
+            (ConversationRow, ConversationRow.title), (MessageRow, MessageRow.question), (GapRow, GapRow.question))}
+
+
+@pytest.fixture
+def mixed_database(quick_demo_users, monkeypatch):
+    """The demo company, an old visitor who entered without an account, and one real account."""
+    monkeypatch.setattr(settings, "demo_login", True)
+    visitor("ayesha")
+    with get_session() as session:
+        account = session.scalar(select(AccountRow))
+        for name, space, person in (("demo", "main", "ayesha"), ("old", "v-old", "ayesha"), ("mine", account.space, account.user_id)):
+            chat = ConversationRow(owner=f"{space}:{person}", team_id="sales", title=name)
+            session.add(chat)
+            session.flush()
+            session.add(MessageRow(conversation_id=chat.id, question=name, result={}))
+            session.add(GapRow(space=space, team_id="sales", key=name, question=name))
+        session.add(ProfileRow(team_id="sales", content={}))
+        session.add(InsightRow(key="demo", team_id="sales", content={}))
+        session.commit()
+
+
+def test_only_the_demo_company_is_removed(mixed_database):
+    assert prepare_online.remove_demo_company(confirm=lambda _: "yes")
+    left = {"users": ["Visitor"], "profiles": [], "insights": [], "conversations": ["mine"], "messages": ["mine"], "gaps": ["mine"]}
+    assert everything() == left
+    with get_session() as session:  # an analysis an account made later is not touched
+        session.add(InsightRow(key="later", team_id="sales", content={}))
+        session.commit()
+    assert prepare_online.remove_demo_company(confirm=lambda _: pytest.fail("nothing to ask"))
+    assert everything() == {**left, "insights": ["later"]}
+
+
+def test_nothing_is_removed_without_a_yes(mixed_database):
+    before = everything()
+    assert not prepare_online.remove_demo_company(confirm=lambda _: "")
+    assert everything() == before

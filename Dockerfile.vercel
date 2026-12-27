@@ -11,9 +11,9 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ app/
-COPY data/ data/
 COPY --from=website /site/dist frontend/dist
-# The search index comes ready-made, so waking up needs no disk, no AI call and no waiting.
-COPY deploy/index/ storage/chroma/
+# The demo company stays on the developer's PC: data/ and the search index are never copied here.
+# Accounts only. Set here, so a forgotten setting on the host can't open anything else.
+ENV DEMO_LOGIN=true
 # The proxy passes on the visitor's address, which the daily limit needs. The host may set PORT.
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-80} --proxy-headers --forwarded-allow-ips '*'"]

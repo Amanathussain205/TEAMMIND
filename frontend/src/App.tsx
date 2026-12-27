@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { get, remove, session } from './api'
+import { changeTeam, get, remove, session } from './api'
 import { messageOf, RoomContext, type Room, type View } from './context'
 import { Finder } from './Finder'
 import { Icon } from './icons'
 import { Reader, type ReadRequest } from './Reader'
 import { SignIn } from './SignIn'
-import { TEAMS, others, vars } from './teams'
+import { TEAM_IDS, TEAMS, others, vars } from './teams'
 import type { ChatSummary, Conflict, Gap, TeamId, TeamRequest, User } from './types'
 import { Ask, ChatList, emptyChat, loadChat, type Chat } from './views/Ask'
 import { Compare } from './views/Compare'
@@ -27,25 +27,24 @@ function replay(element: HTMLElement | null, name: string) {
 }
 
 export function App() {
-  const [who, setWho] = useState<{ user: User; demo: boolean } | null>(null)
+  const [who, setWho] = useState<{ user: User; personal: boolean } | null>(null)
   const [ready, setReady] = useState(!session.token)
   const [note, setNote] = useState('')
 
   useEffect(() => session.onEnd(() => { setWho(null); setNote('Your visit has ended. Please sign in again.') }), [])
   useEffect(() => { // a reload keeps you in your room
     if (!session.token) return
-    Promise.all([get<User>('/auth/me'), get<{ demo: boolean }>('/auth/demo')])
-      .then(([user, { demo }]) => setWho({ user, demo }), () => {}).finally(() => setReady(true))
+    Promise.all([get<User>('/auth/me'), get<{ accounts: boolean }>('/auth/options')])
+      .then(([user, { accounts }]) => setWho({ user, personal: accounts }), () => {}).finally(() => setReady(true))
   }, [])
 
   if (!ready) return null
-  if (!who) return <SignIn note={note} onIn={(user, demo) => { setNote(''); setWho({ user, demo }) }} />
-  // The demo keeps its login when someone changes person, so the visitor stays in their own private space.
-  const leave = () => { if (!who.demo) session.clear(); setWho(null) }
-  return <TeamRoom key={who.user.user_id} {...who} onLeave={leave} />
+  if (!who) return <SignIn note={note} onIn={(user, personal) => { setNote(''); setWho({ user, personal }) }} />
+  const leave = () => { session.clear(); setWho(null) }
+  return <TeamRoom key={who.user.user_id + who.user.team_id} {...who} onMove={user => setWho({ ...who, user })} onLeave={leave} />
 }
 
-function TeamRoom({ user, demo, onLeave }: { user: User; demo: boolean; onLeave: () => void }) {
+function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: boolean; onMove: (user: User) => void; onLeave: () => void }) {
   const team = TEAMS[user.team_id]
   const [view, setView] = useState<View>('ask')
   const [chat, setChat] = useState<Chat>(emptyChat)
@@ -87,7 +86,7 @@ function TeamRoom({ user, demo, onLeave }: { user: User; demo: boolean; onLeave:
 
   const show = useCallback((next: Chat) => { setAsked(''); setChat(next); setChatKey(n => n + 1); setView('ask') }, [])
   const room: Room = useMemo(() => ({
-    user, demo, toast, refreshCounts, counts, chats, refreshChats, read: setReading,
+    user, personal, toast, refreshCounts, counts, chats, refreshChats, read: setReading,
     ask: question => { setAsked(question); setView('ask') },
     newChat: () => show(emptyChat),
     openChat: id => { loadChat(id).then(show, error => toast(messageOf(error))) },
@@ -99,7 +98,7 @@ function TeamRoom({ user, demo, onLeave }: { user: User; demo: boolean; onLeave:
     hitWalls: () => walls.current?.querySelectorAll<HTMLElement>('.wall').forEach(wall => replay(wall, 'hit')),
     go: next => { setView(next); main.current?.focus({ preventScroll: true }) },
     askTeam: (question, to) => { setCarry({ question, team: to }); setView('requests') },
-  }), [user, demo, toast, refreshCounts, counts, chats, refreshChats, show])
+  }), [user, personal, toast, refreshCounts, counts, chats, refreshChats, show])
   useEffect(() => { replay(beam.current, 'run') }, [])
   useEffect(() => { // on a phone the menu scrolls sideways: keep the open page in sight
     if (innerWidth <= 820) document.querySelector('#menu [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
@@ -120,7 +119,10 @@ function TeamRoom({ user, demo, onLeave }: { user: User; demo: boolean; onLeave:
               </button>
             ))}
             <div id="recent"><ChatList current={chat.id} started={chat.messages.length > 0} /></div>
-            <div id="me"><b>{user.name}</b><span className="mut sm">{team.name} team</span><button onClick={onLeave}>{demo ? 'Change person' : 'Sign out'}</button></div>
+            <div id="me"><b>{user.name}</b>{personal
+              ? <select aria-label="Change team" value={user.team_id} onChange={event => changeTeam(event.target.value as TeamId).then(onMove, error => toast(messageOf(error)))}>
+                {TEAM_IDS.map(id => <option key={id} value={id}>{TEAMS[id].name}</option>)}</select>
+              : <span className="mut sm">{team.name} team</span>}<button onClick={onLeave}>Sign out</button></div>
           </nav>
           <main id="main" ref={main} tabIndex={-1} className={view === 'ask' ? 'ask' : ''}>
             {view === 'ask' && <Ask key={chatKey} chat={chat} setChat={setChat} asked={asked} onAsked={() => setAsked('')} />}

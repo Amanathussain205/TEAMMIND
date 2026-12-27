@@ -275,9 +275,13 @@ def demo(monkeypatch):
     monkeypatch.setattr(settings, "demo_login", True)
 
 
-def test_demo_login_is_off_by_default():
-    assert client.post("/auth/demo", json={"user_id": "ayesha"}).status_code == 404
-    assert client.get("/auth/demo").json() == {"demo": False, "people": []}
+def test_nobody_enters_without_an_account(demo, monkeypatch):
+    assert client.post("/auth/demo", json={"user_id": "ayesha"}).status_code in (404, 405)
+    assert client.get("/auth/options").json().keys() == {"accounts", "email", "google"}  # no demo people
+    monkeypatch.setattr(settings, "demo_login", False)
+    old = headers("ayesha")
+    monkeypatch.setattr(settings, "demo_login", True)
+    assert client.get("/auth/me", headers=old).status_code == 401  # not even with a valid older login
 
 
 def test_public_demo_password_gives_no_unlimited_account(demo):
@@ -293,11 +297,6 @@ def test_two_visitors_never_see_each_other(demo, model):
     assert client.get("/chats", headers=two).json() == []
     back = visitor("ayesha", current=visitor("bilal", current=one))  # the same visitor changes person and back
     assert len(client.get("/chats", headers=back).json()) == 1
-
-
-def test_visitors_cannot_upload(demo):
-    response = client.post("/documents/upload", files={"file": ("a.docx", b"x")}, headers=visitor("ayesha"))
-    assert response.status_code == 403
 
 
 def test_daily_limits(demo, model, monkeypatch):

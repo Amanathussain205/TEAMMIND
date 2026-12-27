@@ -14,13 +14,13 @@ from typing import TypeVar
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
-from app.core.config import settings
+from app.core.config import settings, workplace
 from app.core.database import InsightRow, get_session
 from app.profiles.builder import normalize
 from app.rag.chain import TEAM_NAMES, format_date, get_llm, reference_date
-from app.retrieval.retriever import TeamDocument, team_documents
+from app.retrieval.retriever import MAIN, TeamDocument, team_documents
 
-RULES = """You study the documents of the {team_name} team at Nimbleleaf Software. Today is {today}.
+RULES = """You study the documents of the {team_name} team{workplace}. Today is {today}.
 
 Rules for every value you give:
 - `document` is the ID of the document it comes from, such as D3.
@@ -127,7 +127,7 @@ def _ask(prompt: str, shape: type[Shape], team_id: str, documents: dict[str, Tea
         for key, d in documents.items())
     chain = ChatPromptTemplate.from_messages([("system", prompt), ("human", "{documents}")]) \
         | get_llm().with_structured_output(shape)
-    return chain.invoke({"team_name": TEAM_NAMES[team_id], "today": format_date(reference_date()),
+    return chain.invoke({"team_name": TEAM_NAMES[team_id], "workplace": workplace(), "today": format_date(reference_date()),
                          "documents": text, **values})
 
 
@@ -156,10 +156,11 @@ class Insight:
 
     kind = ""
 
-    def __init__(self, team_id: str, **values):
+    def __init__(self, team_id: str, space: str = MAIN, **values):
         self.team_id, self.values = team_id, values
-        self.documents = self.choose(team_documents(team_id))
-        self.key = cache_key(self.kind, team_id, self.documents, **values)
+        self.documents = self.choose(team_documents(team_id, space=space))
+        private = {} if space == MAIN else {"space": space}  # two accounts never share a saved result
+        self.key = cache_key(self.kind, team_id, self.documents, **values, **private)
 
     def choose(self, documents: list[TeamDocument]) -> list[TeamDocument]:
         return documents
