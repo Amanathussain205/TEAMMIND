@@ -8,7 +8,7 @@ Create the tables and demo users with `python -m app.core.seed`. After changing 
 migration for it (docs/ARCHITECTURE.md, "Changing a table"); a test fails while the two differ.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from functools import lru_cache
 
 from sqlalchemy import (JSON, CheckConstraint, Date, DateTime, Engine, ForeignKey, LargeBinary, String, Text, UniqueConstraint,
@@ -21,6 +21,7 @@ from app.core.config import settings
 
 VALID_TEAM = "team_id IN ('dev', 'sales', 'social')"
 MEMBER, LEAD = "member", "lead"
+VALID_ROLE = "role IN ('member', 'lead')"
 # JSONB in PostgreSQL; plain JSON in the SQLite database the tests use.
 Json = JSON().with_variant(JSONB(), "postgresql")
 
@@ -58,7 +59,7 @@ class AccountRow(Base):
     """
 
     __tablename__ = "accounts"
-    __table_args__ = (CheckConstraint("role IN ('member', 'lead')", name="accounts_valid_role"),)
+    __table_args__ = (CheckConstraint(VALID_ROLE, name="accounts_valid_role"),)
 
     user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
@@ -69,19 +70,34 @@ class AccountRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class InvitationRow(Base):
+    """A place in one team, kept for whoever proves that they own this email address."""
+
+    __tablename__ = "invitations"
+    __table_args__ = (CheckConstraint(VALID_TEAM, name="invitations_valid_team"),
+                      CheckConstraint(VALID_ROLE, name="invitations_valid_role"), UniqueConstraint("space", "email"))
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    space: Mapped[str] = mapped_column(ForeignKey("organizations.space", ondelete="CASCADE"))
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    team_id: Mapped[str] = mapped_column(String(20))
+    role: Mapped[str] = mapped_column(String(20))
+    invited_by: Mapped[str] = mapped_column(String(100))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class SignupRow(Base):
-    """A sign-up waiting for its email code. Not a user yet, and deleted soon after it expires."""
+    """A sign-up by email. Not a user yet, and deleted soon after it expires."""
 
     __tablename__ = "signups"
-    __table_args__ = (CheckConstraint(VALID_TEAM, name="signups_valid_team"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     email: Mapped[str] = mapped_column(String(254))
     name: Mapped[str] = mapped_column(String(100))
-    team_id: Mapped[str] = mapped_column(String(20))
     password_hash: Mapped[str] = mapped_column(String(255))
     code_hash: Mapped[str] = mapped_column(String(64))
     tries: Mapped[int] = mapped_column(default=0)
+    verified: Mapped[bool] = mapped_column(server_default=false(), default=False)  # the code was right
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -113,6 +129,11 @@ class ProfileRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+def as_utc(moment: datetime) -> datetime:
+    """SQLite (the tests) drops the time zone."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 def _now() -> Mapped[datetime]:

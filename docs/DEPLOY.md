@@ -16,7 +16,7 @@ The version described here has accounts only and no demo company.
   refuses to open them on the public site.
 - **Database:** documents (text and search vectors), chats, gaps, requests and daily limits are in Neon,
   so they survive a stop. Vercel's own disk is wiped at every stop, so nothing is kept there.
-- **Limits per account:** 20 documents, 4 MB per file, 200,000 characters per team. Neon's free plan
+- **Limits per organization:** 20 documents, 4 MB per file, 200,000 characters per team. Neon's free plan
   holds 0.5 GB in total.
 
 ## First deployment
@@ -108,7 +108,8 @@ Use a separate Gmail account for the site, because visitors see its address.
 0. Create an account by email, and one with Google. Log out and in again. Check that the code arrives.
 
 1. A new account must be empty: no documents, chats or suggestions. Add a file, ask about it, delete it.
-2. Send a question from Sales to Development, change your team in the menu, approve it.
+2. On **People**, invite a second Google account to Sales. Log in with it in a private window and join. Each side must
+   see only its own team's documents. Send a question from Sales, and approve the answer in Development.
 3. Open the link in a second browser with another account: the first one's documents and chats must not be there.
 4. Ask by voice from a phone.
 5. Leave the site alone for 10 minutes, open it again and note how long it takes to wake up.

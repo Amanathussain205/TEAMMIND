@@ -8,10 +8,9 @@ import docx
 from fastapi.testclient import TestClient
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
-from app.core import accounts
-from app.core.auth import User, create_access_token
+from app.core import accounts, people
+from app.core.auth import User, create_access_token, user_from_token
 from app.core.config import settings
-from app.core.database import get_session
 from app.core.seed import DEMO_USERS
 from app.ingestion import indexer, uploads
 from app.main import app
@@ -55,14 +54,17 @@ def headers(username: str) -> dict[str, str]:
 
 
 def visitor(username: str, current: dict[str, str] | None = None) -> dict[str, str]:
-    """Headers of a new self-made account in the team of this demo person; `current` moves that account instead."""
+    """Headers of a new account with its own organization, in the team of this demo person; `current` moves that
+    account instead."""
     team = next(u.team_id for u in DEMO_USERS if u.user_id == username)
     if current:
-        response = client.post("/auth/team", json={"team_id": team}, headers=current)
-        assert response.status_code == 200, response.text
-        return {"Authorization": f"Bearer {response.json()['access_token']}"}
-    with get_session() as session:
-        user = accounts._create(session, "Visitor", f"{token_hex(4)}@example.com", team, "no password")
+        user = user_from_token(current["Authorization"].removeprefix("Bearer "))
+        return login_of(people.change_person(user, user.user_id, team, "lead", True))
+    person = accounts.NewPerson(name="Visitor", email=f"{token_hex(4)}@example.com", google_sub=token_hex(8), owns_email=True)
+    return login_of(accounts.create_organization(person, "Bakery", team, token_hex(4)))
+
+
+def login_of(user: User) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_access_token(user)}"}
 
 

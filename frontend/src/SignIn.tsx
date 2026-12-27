@@ -3,7 +3,7 @@ import { Account, type Ways } from './Account'
 import { get, googleLogin, passwordLogin, session } from './api'
 import { messageOf } from './context'
 import { TEAM_IDS, TEAMS, vars } from './teams'
-import type { TeamId, User } from './types'
+import type { TeamId, User, Welcome } from './types'
 
 interface Options extends Partial<Ways> { accounts: boolean }
 
@@ -18,7 +18,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
   const [problem, setProblem] = useState(note)
   const [busy, setBusy] = useState(false)
   const [flat, setFlat] = useState(false) // no 3D graphics: show the three doors instead
-  const [account, setAccount] = useState<{ start: 'login' | 'join' | 'team'; name?: string } | null>(null)
+  const [account, setAccount] = useState<{ start: 'login' | 'join'; welcome?: Welcome } | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tags = useRef<HTMLElement>(null)
   const scene = useRef<{ leave: () => void; destroy: () => void } | null>(null)
@@ -26,7 +26,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
 
   useEffect(() => { get<Options>('/auth/options').then(setOptions, error => setProblem(messageOf(error))) }, [])
   useEffect(() => {
-    if (fromGoogle === '#google') googleLogin().then(({ user, name }) => { if (user) onIn(user, true); else setAccount({ start: 'team', name }) }, error => setProblem(messageOf(error)))
+    if (fromGoogle === '#google') googleLogin().then(({ user, welcome }) => { if (user) onIn(user, true); else setAccount({ start: 'join', welcome }) }, error => setProblem(messageOf(error)))
     else if (fromGoogle) setProblem('Signing in with Google did not work. Please try again.')
     fromGoogle = ''
   }, [])
@@ -90,7 +90,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
       <header className={team ? 'off' : ''}>
         <p className="brand">TeamMind</p>
         <h1>Every team’s knowledge, sealed behind its own glass</h1>
-        <p>TeamMind answers from your team’s documents and never searches another team’s. {options?.accounts ? 'Create an account, add your own documents and ask.' : 'Step into a room and ask.'}</p>
+        <p>TeamMind answers from your team’s documents and never searches another team’s. {options?.accounts ? 'Create your organization, add your team’s documents and ask.' : 'Step into a room and ask.'}</p>
         {problem && !team && <p role="alert">{problem}</p>}
       </header>
       {entry}

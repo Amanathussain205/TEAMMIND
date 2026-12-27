@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 
-from app.api import accounts, auth, chat, documents, team
+from app.api import accounts, auth, chat, documents, people, team
 from app.core.limits import LimitReached
 from app.ingestion.loaders import REPO_ROOT
 from app.retrieval.retriever import warm_up
@@ -64,6 +64,7 @@ async def security_headers(request: Request, call_next):
 
 app.include_router(auth.router)
 app.include_router(accounts.router)
+app.include_router(people.router)
 app.include_router(chat.router)
 app.include_router(documents.router)
 app.include_router(team.router)

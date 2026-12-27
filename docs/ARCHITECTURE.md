@@ -236,9 +236,22 @@ still matches the user's real team in the database, on every request.
 **Organizations and roles.** On the public site every account belongs to one organization (table
 `organizations`) and one team. `accounts.role` says what the person is in that team, `member` or `lead`, and
 `accounts.is_admin` says whether they manage the organization's people. The server reads both from the
-database on every request, never from the browser or the token. Someone who creates an account becomes admin of
-their own organization and lead of their team. Inviting other people comes next; until then the roles are
-stored but not used.
+database on every request, never from the browser or the token. This is
+**role-based access control**: what you may do depends on your role, like a hotel card that opens one room.
+
+A new person first proves their email (a code, or Google) and then gets a place in one of two ways
+([app/core/accounts.py](../app/core/accounts.py)):
+
+- **An invitation.** An admin keeps a place for one email address, with a team and a role. No email is sent: only
+  the person who can log in with that address sees the invitation. It works once and for 14 days. With Google it
+  needs a Gmail or Workspace address, because only there Google is sure who owns the mailbox today.
+- **A new organization.** Its creator becomes admin, and lead of the team they pick.
+
+After that only an admin can change someone's team or role, on the **People** page
+([app/core/people.py](../app/core/people.py)). Each change first locks the organization in the database, so two
+admins who click at the same moment cannot leave it without an admin or give one team two leads. After a move the
+old login stops working, because the team in its token no longer matches. A removed person's chats are deleted, but
+documents they added stay with the team. What a team lead may do beyond a member comes in the next step.
 
 **Changing a table.** The tables hold people's accounts and documents, so they cannot be deleted and built
 again. A **migration** is a small numbered script that changes them step by step and keeps the data, like
@@ -247,7 +260,7 @@ was last, so each runs once ([migrations/](../migrations/), [app/core/migrate.py
 To change a table:
 
 1. Change the class in `database.py`.
-2. `alembic revision --autogenerate -m "what changes" --rev-id 0003` writes a first version of the script. Read and
+2. `alembic revision --autogenerate -m "what changes" --rev-id 0004` writes a first version of the script. Read and
    correct it: Alembic sees new tables and columns, but not what should happen to the data.
 3. Run `pytest tests/test_migrations.py`, then `python -m app.core.seed` for your own database.
 4. Run `python -m app.core.prepare_online` for the online one, before the push.
@@ -261,10 +274,11 @@ send requests to:
 | Endpoint           | What it does                                         |
 | -------------------- | ------------------------------------------------------ |
 | `POST /auth/login` | username + password → token                         |
-| `POST /auth/signup`, `/auth/signup/verify` | public site only: create an account with an emailed code |
+| `POST /auth/signup`, `/auth/signup/verify` | public site only: prove your email with a code |
 | `GET /auth/google/start`, `POST /auth/google` | public site only: Continue with Google |
-| `POST /auth/team` | public site only: move your account to another team |
-| `DELETE /auth/account` | public site only: delete your account and everything in its space |
+| `POST /auth/join`, `/auth/organization` | public site only: use an invitation, or create an organization; both create the account |
+| `GET /people` and changes below `/people` | public site only: who is in which team; only an admin can invite, move, remove and rename |
+| `DELETE /auth/account`, `/auth/organization` | public site only: delete your account, or (admin) the whole organization |
 | `PATCH /documents` | public site only: change a document's date, or mark it as an old version |
 | `GET /auth/me`     | who am I (read from the token)                       |
 | `POST /chat`       | `{"question": "..."}` + token → answer with sources |
@@ -406,7 +420,8 @@ tells you your food is coming.
 - **Public site** ([app/core/accounts.py](../app/core/accounts.py), [app/core/limits.py](../app/core/limits.py)): nobody
   enters without an account. Each account gets an organization, whose space has a random ID, and a daily number of questions.
   Every added document has a date and can be marked as an old version: normal answers leave old versions out.
-  Deleting an account removes its organization and everything in it in one step; only the anonymous daily counters stay.
+  Deleting the last account of an organization, or the organization itself, removes everything in it in one
+  step; only the anonymous daily counters stay.
 
 ### A full example
 
@@ -648,7 +663,8 @@ they show whether something broke.
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
 | [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
-| [test_accounts.py](../tests/test_accounts.py) | An account exists only after its emailed code; codes expire and allow five tries; forged Google answers are refused; accounts are private, limited and exist only on the public site |
+| [test_accounts.py](../tests/test_accounts.py) | An account exists only after a proven email and a place in an organization; codes expire and allow five tries; forged Google answers are refused; accounts are private, limited and exist only on the public site |
+| [test_people.py](../tests/test_people.py) | An invitation works once, for 14 days and only for its own email; members and leads cannot manage people, and an admin has no power in another organization; a move ends the old login; a team shares its documents and nobody else sees them; there is always an admin |
 | [test_migrations.py](../tests/test_migrations.py) | The migrations build exactly the tables the code expects; an old account becomes admin of its own organization and keeps its documents; a new person starts without power |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |

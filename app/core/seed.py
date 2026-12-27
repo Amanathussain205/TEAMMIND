@@ -27,7 +27,7 @@ def seed() -> int:
     with get_session() as session:
         for user in DEMO_USERS:
             if session.get(UserRow, user.user_id) is None:
-                session.add(UserRow(**user.model_dump(), password_hash=hash_password(settings.demo_password)))
+                session.add(UserRow(user_id=user.user_id, name=user.name, team_id=user.team_id, password_hash=hash_password(settings.demo_password)))
                 added += 1
         session.commit()
     return added

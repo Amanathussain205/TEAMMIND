@@ -1,4 +1,4 @@
-import type { StreamEvent, TeamId, User } from './types'
+import type { Role, StreamEvent, TeamId, User, Welcome } from './types'
 
 /** An error whose message can be shown to the user. */
 export class ApiError extends Error {
@@ -44,39 +44,37 @@ export const post = async <T>(path: string, body?: unknown): Promise<T> => {
   return response.status === 204 ? (undefined as T) : response.json()
 }
 export const change = async (path: string, body: unknown) => { await send(path, { ...asJson(body), method: 'PATCH' }) }
+/** Changes someone's team or role. An admin who moves themselves gets a new login, because the old one names the old team. */
+export async function changePerson(id: string, place: { team_id: TeamId; role: Role; is_admin: boolean }): Promise<User | null> {
+  const body = await (await send(`/people/${id}`, { ...asJson(place), method: 'PATCH' })).json() as Login | null
+  return body && keep(body)
+}
 export const remove = async (path: string) => { await send(path, { method: 'DELETE' }) }
 
 export async function passwordLogin(username: string, password: string): Promise<User> {
   const response = await send('/auth/login', { method: 'POST', body: new URLSearchParams({ username, password }) })
-  const body = await response.json()
-  session.set(body.access_token)
-  return body.user
+  return keep(await response.json())
 }
 
-export interface NewAccount { name: string; email: string; password: string; team_id: TeamId }
+interface Login { access_token: string; user: User }
+const keep = (login: Login): User => { session.set(login.access_token); return login.user }
+
+export interface NewAccount { name: string; email: string; password: string }
 
 /** Emails a code. `verifyCode` needs the ID; `sent` is false when no mail account is connected (this PC). */
 export const signUp = (account: NewAccount) => post<{ signup_id: string; sent: boolean }>('/auth/signup', account)
 
-export async function verifyCode(signupId: string, code: string): Promise<User> {
-  const body = await post<{ access_token: string; user: User }>('/auth/signup/verify', { signup_id: signupId, code })
-  session.set(body.access_token)
-  return body.user
+/** The emailed code proves the address. The account comes with `join` or `createOrganization`. */
+export const verifyCode = (signupId: string, code: string) => post<Welcome>('/auth/signup/verify', { signup_id: signupId, code })
+
+/** After Google: the user, or `welcome` for someone without an account. */
+export async function googleLogin(): Promise<{ user?: User; welcome?: Welcome }> {
+  const body = await post<Login | { welcome: Welcome }>('/auth/google')
+  return 'welcome' in body ? body : { user: keep(body) }
 }
 
-/** After Google: the user, or only a name when a new person must choose a team first. */
-export async function googleLogin(team?: TeamId): Promise<{ user?: User; name?: string }> {
-  const body = await post<{ access_token?: string; user?: User; name?: string }>('/auth/google', { team_id: team ?? null })
-  if (body.access_token) session.set(body.access_token)
-  return body
-}
-
-/** Moves the account to another team; the server gives a new login for it. */
-export async function changeTeam(team: TeamId): Promise<User> {
-  const body = await post<{ access_token: string; user: User }>('/auth/team', { team_id: team })
-  session.set(body.access_token)
-  return body.user
-}
+export const join = async (invitation: string) => keep(await post<Login>('/auth/join', { invitation_id: invitation }))
+export const createOrganization = async (name: string, team: TeamId) => keep(await post<Login>('/auth/organization', { name, team_id: team }))
 
 /** Turns arriving bytes into complete lines; a line can be split over several network packets. */
 export async function* readLines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {

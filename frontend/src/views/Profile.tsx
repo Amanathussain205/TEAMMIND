@@ -1,10 +1,10 @@
 import { get, post, remove } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
 import { TEAMS } from '../teams'
-import type { Preference, TeamProfile } from '../types'
+import type { People, Preference, TeamProfile } from '../types'
 
 export function Profile() {
-  const { user, personal, confirm, leave } = useRoom()
+  const { user, personal } = useRoom()
   const { busy, run } = useAction()
   const { data, error } = useLoad(() => get<{ profile: TeamProfile | null }>('/profile'))
   const { data: preferences, set } = useLoad(() => get<Preference[]>('/preferences'))
@@ -30,15 +30,36 @@ export function Profile() {
         <section><h2>Tone</h2><ul>{data.profile.tone.map(p => <li key={p.text}>{p.text}<p className="mut">{p.document}</p></li>)}</ul></section>
         <section><h2>Words this team uses</h2><ul>{data.profile.key_terms.map(t => <li key={t.term}><b>{t.term}</b><p>{t.meaning}</p></li>)}</ul></section>
       </div>}</>}
-      {personal && <section className="account">
-        <h2>Your account</h2>
-        <p className="mut">Deleting it also deletes your documents, chats and settings in every team.</p>
-        <button className="btn" disabled={busy} onClick={() => confirm({
-          title: 'Delete your account?', text: 'Your documents, chats, gaps and settings in all three teams are deleted for good. Nobody can bring them back.',
-          action: 'Delete my account', type: 'delete',
-          onYes: () => { run(async () => { await remove('/auth/account'); leave('Your account and everything in it were deleted.') }) },
-        })}>Delete my account</button>
-      </section>}
+      {personal && <Leaving />}
     </>
+  )
+}
+
+/** Deleting the account, and for an admin also the whole organization. */
+function Leaving() {
+  const { user, confirm, leave } = useRoom()
+  const { busy, run } = useAction()
+  const { data } = useLoad(() => get<People>('/people'))
+  if (!data) return null
+  const alone = data.people.length === 1
+  const stuck = !alone && user.is_admin && data.people.filter(p => p.is_admin).length === 1
+  const ask = (title: string, text: string, action: string, path: string, done: string) => confirm({
+    title, text: `${text} Nobody can bring them back.`, action, type: 'delete', onYes: () => { run(async () => { await remove(path); leave(done) }) },
+  })
+  return (
+    <section className="account">
+      <h2>Your account</h2>
+      <p className="mut">{alone ? `You are the only person in ${data.organization}, so deleting your account also deletes the organization and all its documents.`
+        : stuck ? 'You are the only admin. Make someone else admin on the People page before you delete your account.'
+        : 'Your chats and settings are deleted too. Documents you added stay with your team.'}</p>
+      <div className="row">
+        {!stuck && <button className="btn" disabled={busy} onClick={() => ask('Delete your account?', alone
+          ? 'Your documents, chats, gaps and settings in all three teams are deleted for good.' : 'Your login, chats and settings are deleted for good. Documents you added stay with your team.',
+        'Delete my account', '/auth/account', 'Your account was deleted.')}>Delete my account</button>}
+        {!alone && user.is_admin && <button className="btn" disabled={busy} onClick={() => ask(`Delete ${data.organization}?`,
+          `The accounts of all ${data.people.length} people are deleted for good, with every document and chat.`,
+          'Delete the organization', '/auth/organization', 'The organization and everything in it were deleted.')}>Delete the organization</button>}
+      </div>
+    </section>
   )
 }

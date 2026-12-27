@@ -1,10 +1,10 @@
-"""Accounts people create themselves on the public site: by email with a code, or with Google.
+"""Accounts on the public site: how a person proves who they are, and gets a place in one organization.
 
-Each new account gets its own organization, as its admin and the lead of its team. The organization's space
-starts empty. It still has one person, so people may pick and change their team: every team in the space is
-their own. These accounts exist only while DEMO_LOGIN=true.
+1. Prove the email: a code by email, or Continue with Google. The person has no account yet.
+2. Get a place: join with an invitation for exactly that email, or create an organization and become its admin.
 
-Nobody becomes a user before their email is proven: until then they are only a row in `signups`.
+One email is one account, in one organization and one team. Who may change that later: app/core/people.py.
+These accounts exist only while DEMO_LOGIN=true.
 """
 
 import hashlib
@@ -12,25 +12,38 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import ACCOUNT_PREFIX, User, find_user, hash_password, new_space
 from app.core.config import settings
-from app.core.database import (LEAD, AccountRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, MessageRow,
-                               OrganizationRow, PreferenceRow, RequestRow, SignupRow, UserRow, get_session)
-from app.core.google import GoogleIdentity
+from app.core.database import (LEAD, MEMBER, AccountRow, InvitationRow, OrganizationRow, SignupRow, UserRow, as_utc,
+                               get_session)
+from app.core.google import COOKIE_MINUTES, GoogleIdentity
 from app.core.limits import limit_accounts, limit_emails
 from app.core.mail import send_mail
 
 CODE_MINUTES = 10
 MAX_TRIES = 5
 WRONG_CODE = "That code is wrong or has expired"
+NO_INVITATION = "This invitation no longer works. Please ask your admin for a new one."
 
 
 class AccountError(Exception):
     """The message is safe to show to the user."""
+
+
+class NewPerson(BaseModel):
+    """Someone whose email is proven but who has no account yet. Kept in a signed cookie for a few minutes."""
+
+    name: str
+    email: str
+    google_sub: str | None = None
+    signup_id: str | None = None  # for email sign-ups: where the password's hash waits
+    # Nobody but this person can have the mailbox today. Only then may an invitation be used.
+    owns_email: bool
 
 
 def _code_hash(signup_id: str, code: str) -> str:
@@ -38,7 +51,7 @@ def _code_hash(signup_id: str, code: str) -> str:
     return hmac.new(settings.jwt_secret.encode(), f"{signup_id}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
-def start_signup(name: str, email: str, password: str, team_id: str, address: str) -> str:
+def start_signup(name: str, email: str, password: str, address: str) -> str:
     """Email a code and return the ID that goes with it.
 
     The answer is the same when the email already has an account, so nobody can use this to find
@@ -52,7 +65,7 @@ def start_signup(name: str, email: str, password: str, team_id: str, address: st
         session.execute(delete(SignupRow).where(SignupRow.expires_at < now))
         known = session.scalar(select(AccountRow.user_id).where(AccountRow.email == email)) is not None
         if not known:
-            session.add(SignupRow(id=signup_id, email=email, name=name, team_id=team_id, password_hash=password_hash,
+            session.add(SignupRow(id=signup_id, email=email, name=name, password_hash=password_hash,
                                   code_hash=_code_hash(signup_id, code), expires_at=now + timedelta(minutes=CODE_MINUTES)))
         session.commit()
     if known:
@@ -66,87 +79,28 @@ def start_signup(name: str, email: str, password: str, team_id: str, address: st
     return signup_id
 
 
-def finish_signup(signup_id: str, code: str) -> User:
-    """Check the code and create the account."""
+def finish_signup(signup_id: str, code: str) -> NewPerson:
+    """Check the code. It works once, and the person then has a few minutes to join or create an organization."""
     with get_session() as session:
         row = session.get(SignupRow, signup_id, with_for_update=True)
-        if row is None or row.tries >= MAX_TRIES or _expired(row.expires_at):
+        if row is None or row.verified or row.tries >= MAX_TRIES or _expired(row.expires_at):
             raise AccountError(WRONG_CODE)
         if not hmac.compare_digest(row.code_hash, _code_hash(signup_id, code)):
             row.tries += 1
             session.commit()
             raise AccountError(WRONG_CODE)
-        session.delete(row)
-        return _create(session, row.name, row.email, row.team_id, row.password_hash)
+        row.verified = True
+        row.expires_at = datetime.now(timezone.utc) + timedelta(minutes=COOKIE_MINUTES)
+        session.commit()
+        return NewPerson(name=row.name, email=row.email, signup_id=signup_id, owns_email=True)
 
 
 def _expired(moment: datetime) -> bool:
-    if moment.tzinfo is None:  # SQLite (the tests) drops the time zone
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment < datetime.now(timezone.utc)
+    return as_utc(moment) < datetime.now(timezone.utc)
 
 
-def _create(session: Session, name: str, email: str, team_id: str, password_hash: str, google_sub: str | None = None) -> User:
-    user_id = ACCOUNT_PREFIX + secrets.token_hex(8)
-    try:
-        session.add(UserRow(user_id=user_id, name=name, team_id=team_id, password_hash=password_hash))
-        space = new_space()
-        session.add(OrganizationRow(space=space, name=f"{name}'s organization"))
-        session.flush()  # the account row points to both
-        session.add(AccountRow(user_id=user_id, email=email, google_sub=google_sub, space=space, role=LEAD, is_admin=True))
-        session.commit()
-    except IntegrityError as error:
-        session.rollback()
-        raise AccountError("This email already has an account. Please log in.") from error
-    return _user(user_id)
-
-
-def _user(user_id: str) -> User:
-    found = find_user(user_id)
-    if found is None:
-        raise AccountError("This account is not available")
-    return found[0]
-
-
-def change_team(user: User, team_id: str) -> User:
-    """Every team in the space belongs to this one person, who can see both sides of a request between
-    teams only this way. The space itself never changes."""
-    with get_session() as session:
-        session.get(UserRow, user.user_id).team_id = team_id
-        session.commit()
-    return _user(user.user_id)
-
-
-def delete_account(user: User) -> None:
-    """Delete an account with its organization and everything in it, all at once or not at all.
-
-    Only the daily counters stay. They hold no name, email or text, and are needed to keep the limits.
-    """
-    if not user.is_visitor:
-        raise ValueError("Only self-made accounts can be deleted")
-    with get_session() as session:
-        email = session.scalar(select(AccountRow.email).where(AccountRow.user_id == user.user_id))
-        chats = select(ConversationRow.id).where(ConversationRow.owner == user.owner)
-        for table, which in (
-            (MessageRow, MessageRow.conversation_id.in_(chats)),  # before their chats
-            (ConversationRow, ConversationRow.owner == user.owner),
-            (PreferenceRow, PreferenceRow.owner == user.owner),
-            (GapRow, GapRow.space == user.space),
-            (RequestRow, RequestRow.space == user.space),
-            (DecisionRow, DecisionRow.space == user.space),
-            (InsightRow, InsightRow.content["space"].as_string() == user.space),
-            (DocumentChunkRow, DocumentChunkRow.space == user.space),
-            (SignupRow, SignupRow.email == email),
-            (AccountRow, AccountRow.user_id == user.user_id),
-            (UserRow, UserRow.user_id == user.user_id),
-            (OrganizationRow, OrganizationRow.space == user.space),
-        ):
-            session.execute(delete(table).where(which).execution_options(synchronize_session=False))
-        session.commit()
-
-
-def google_user(person: GoogleIdentity, team_id: str | None, address: str) -> User | None:
-    """The person's account. A new person needs a team first: without one, the answer is None."""
+def google_user(person: GoogleIdentity) -> User | NewPerson:
+    """The person's account, or who they are if they have none yet."""
     with get_session() as session:
         account = session.scalar(select(AccountRow).where(AccountRow.google_sub == person.sub))
         if account:
@@ -159,8 +113,78 @@ def google_user(person: GoogleIdentity, team_id: str | None, address: str) -> Us
             account.google_sub = person.sub
             session.commit()
             return _user(account.user_id)
-        if team_id is None:
-            return None
-        limit_accounts(address)
-        # No password was chosen, so store the hash of a random one that nobody knows.
-        return _create(session, person.name, person.email, team_id, hash_password(secrets.token_urlsafe(32)), person.sub)
+    return NewPerson(name=person.name, email=person.email, google_sub=person.sub, owns_email=person.owns_email)
+
+
+def invitations_for(person: NewPerson) -> list[dict]:
+    """What this person may join. Someone whose mailbox is not certain never learns that they were invited."""
+    if not person.owns_email:
+        return []
+    with get_session() as session:
+        rows = session.execute(
+            select(InvitationRow, OrganizationRow.name).join(OrganizationRow, OrganizationRow.space == InvitationRow.space)
+            .where(InvitationRow.email == person.email, InvitationRow.expires_at > datetime.now(timezone.utc))
+            .order_by(InvitationRow.expires_at.desc())).all()
+        return [{"id": row.id, "organization": name, "invited_by": row.invited_by, "team_id": row.team_id, "role": row.role}
+                for row, name in rows]
+
+
+def create_organization(person: NewPerson, name: str, team_id: str, address: str) -> User:
+    """A new organization with an empty space. The person becomes its admin and leads the team they pick."""
+    limit_accounts(address)
+    with get_session() as session:
+        space = new_space()
+        session.add(OrganizationRow(space=space, name=name))
+        return _create(session, person, space, team_id, LEAD, is_admin=True)
+
+
+def join_organization(person: NewPerson, invitation_id: str, address: str) -> User:
+    """Use an invitation. The organization, team and role come from it, never from the browser."""
+    limit_accounts(address)
+    with get_session() as session:
+        invitation = session.get(InvitationRow, invitation_id)
+        # One lock for every change to an organization's people, so two at once cannot break a rule.
+        if invitation is None or session.get(OrganizationRow, invitation.space, with_for_update=True) is None:
+            raise AccountError(NO_INVITATION)
+        invitation = session.get(InvitationRow, invitation_id, populate_existing=True)  # it may have been cancelled meanwhile
+        if invitation is None or not person.owns_email or invitation.email != person.email or _expired(invitation.expires_at):
+            raise AccountError(NO_INVITATION)
+        space, team_id, role = invitation.space, invitation.team_id, invitation.role
+        if role == LEAD and lead_of(session, space, team_id):
+            role = MEMBER  # the team got its lead in the meantime
+        session.delete(invitation)
+        return _create(session, person, space, team_id, role, is_admin=False)
+
+
+def lead_of(session: Session, space: str, team_id: str) -> UserRow | None:
+    return session.scalar(select(UserRow).join(AccountRow, AccountRow.user_id == UserRow.user_id)
+                          .where(AccountRow.space == space, AccountRow.role == LEAD, UserRow.team_id == team_id))
+
+
+def _create(session: Session, person: NewPerson, space: str, team_id: str, role: str, is_admin: bool) -> User:
+    user_id = ACCOUNT_PREFIX + secrets.token_hex(8)
+    if person.google_sub:  # no password was chosen, so store the hash of a random one that nobody knows
+        password_hash = hash_password(secrets.token_urlsafe(32))
+    else:
+        signup = session.get(SignupRow, person.signup_id, with_for_update=True)
+        if signup is None or not signup.verified or _expired(signup.expires_at):
+            raise AccountError("Signing up took too long. Please start again.")
+        password_hash = signup.password_hash
+        session.delete(signup)
+    try:
+        session.add(UserRow(user_id=user_id, name=person.name, team_id=team_id, password_hash=password_hash))
+        session.flush()  # the account row points to the user and the organization
+        session.add(AccountRow(user_id=user_id, email=person.email, google_sub=person.google_sub, space=space, role=role,
+                               is_admin=is_admin))
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise AccountError("This email already has an account. Please log in.") from error
+    return _user(user_id)
+
+
+def _user(user_id: str) -> User:
+    found = find_user(user_id)
+    if found is None:
+        raise AccountError("This account is not available")
+    return found[0]

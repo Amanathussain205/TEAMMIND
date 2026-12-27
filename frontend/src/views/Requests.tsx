@@ -38,7 +38,7 @@ export function Requests({ carry }: { carry: { question: string; team?: TeamId }
         <div><label htmlFor="request">Question</label><input className="f" id="request" name="question" autoComplete="off" minLength={5} maxLength={500} required value={question} onChange={event => setQuestion(event.target.value)} /></div>
         <button className="btn go" disabled={busy}>Send question</button>
       </form>
-      {room.personal && <p className="tail">Your account has its own private space. To see both sides, send a question, then change your team in the menu and answer it as the other team.</p>}
+      {room.personal && <p className="tail">Someone in the other team has to answer. If nobody is in it yet, an admin can invite people on the People page.</p>}
       {error && <p className="problem" role="alert">{error}</p>}
       <div className="list">{requests?.map(r => (
         <section className="pane item" key={r.id}>

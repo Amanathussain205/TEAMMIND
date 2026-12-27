@@ -4,12 +4,12 @@ import type { Question } from './Dialogs'
 import type { ReadRequest } from './Reader'
 import type { ChatSummary, TeamId, User } from './types'
 
-export type View = 'ask' | 'compare' | 'time' | 'docs' | 'gaps' | 'requests' | 'profile'
+export type View = 'ask' | 'compare' | 'time' | 'docs' | 'gaps' | 'requests' | 'people' | 'profile'
 
 /** What every page can use. */
 export interface Room {
   user: User
-  /** An account on the public site: a private space with only its own documents. */
+  /** An account on the public site: an organization with only its own documents. */
   personal: boolean
   toast: (text: string) => void
   /** The light that crosses the room while TeamMind searches. */
@@ -33,6 +33,8 @@ export interface Room {
   forgetChat: (id: number) => void
   /** Asks "are you sure?" before something that cannot be undone. */
   confirm: (question: Question) => void
+  /** Shows the room again after the login changed: another team, role or organization name. */
+  become: (user: User) => void
   /** Ends the visit, with a message on the opening page. */
   leave: (note?: string) => void
 }

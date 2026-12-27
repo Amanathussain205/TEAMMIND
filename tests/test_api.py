@@ -61,7 +61,8 @@ def test_login_returns_token_and_user():
     assert response.status_code == 200
     body = response.json()
     assert body["token_type"] == "bearer"
-    assert body["user"] == {"user_id": "ayesha", "name": "Ayesha Malik", "team_id": "sales"}
+    assert body["user"] == {"user_id": "ayesha", "name": "Ayesha Malik", "team_id": "sales", "role": "member",
+                            "is_admin": False, "organization": None}
 
 
 def test_login_is_case_insensitive_for_username():

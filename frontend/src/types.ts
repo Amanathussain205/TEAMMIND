@@ -1,6 +1,25 @@
 export type TeamId = 'dev' | 'sales' | 'social'
 
-export interface User { user_id: string; name: string; team_id: TeamId }
+export type Role = 'member' | 'lead'
+
+export interface User { user_id: string; name: string; team_id: TeamId; role: Role; is_admin: boolean; organization: string | null }
+
+/** Someone whose email is proven but who has no account yet. */
+export interface Welcome {
+  name: string
+  email: string
+  /** False for an address that may have another owner by now. */
+  can_be_invited: boolean
+  invitations: { id: string; organization: string; invited_by: string; team_id: TeamId; role: Role }[]
+}
+
+export interface Person { user_id: string; name: string; email: string; team_id: TeamId; role: Role; is_admin: boolean }
+export interface People {
+  organization: string
+  people: Person[]
+  /** Only an admin gets these. */
+  invitations: { id: string; email: string; team_id: TeamId; role: Role; expires_on: string }[]
+}
 
 export interface Source {
   number: number

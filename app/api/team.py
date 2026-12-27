@@ -33,10 +33,10 @@ class Body(BaseModel):
 
 
 def _teammate(user: User):
-    """The people of the team. An account on the public site is alone: all others are strangers to it."""
-    if user.is_visitor:
-        return UserRow.user_id == user.user_id
-    return and_(UserRow.team_id == user.team_id, UserRow.user_id.not_in(select(AccountRow.user_id)))
+    """The people of the team, in the same organization. The demo company's people have no account."""
+    accounts = select(AccountRow.user_id)
+    own = UserRow.user_id.in_(accounts.where(AccountRow.space == user.space)) if user.is_visitor else UserRow.user_id.not_in(accounts)
+    return and_(UserRow.team_id == user.team_id, own)
 
 
 # ---- profile and personal preferences ----

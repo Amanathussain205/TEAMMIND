@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { changeTeam, get, remove, session } from './api'
+import { get, remove, session } from './api'
 import { messageOf, RoomContext, type Room, type View } from './context'
 import { Confirm, type Question } from './Dialogs'
 import { Finder } from './Finder'
 import { Icon } from './icons'
 import { Reader, type ReadRequest } from './Reader'
 import { SignIn } from './SignIn'
-import { TEAM_IDS, TEAMS, others, vars } from './teams'
+import { TEAMS, others, vars } from './teams'
 import type { ChatSummary, Conflict, Gap, TeamId, TeamRequest, User } from './types'
 import { Ask, ChatList, emptyChat, loadChat, type Chat } from './views/Ask'
 import { Compare } from './views/Compare'
 import { Documents } from './views/Documents'
 import { Gaps } from './views/Gaps'
+import { People } from './views/People'
 import { Profile } from './views/Profile'
 import { Requests } from './views/Requests'
 import { ThenAndNow } from './views/ThenAndNow'
 
 const PAGES: [View, string][] = [['ask', 'Ask'], ['compare', 'Compare'], ['time', 'Then and now'], ['docs', 'Documents'],
-  ['gaps', 'Gaps'], ['requests', 'Requests'], ['profile', 'Team profile']]
+  ['gaps', 'Gaps'], ['requests', 'Requests'], ['people', 'People'], ['profile', 'Team profile']]
 
 /** Plays a CSS animation again, even if it is still running. */
 function replay(element: HTMLElement | null, name: string) {
@@ -31,6 +32,7 @@ export function App() {
   const [who, setWho] = useState<{ user: User; personal: boolean } | null>(null)
   const [ready, setReady] = useState(!session.token)
   const [note, setNote] = useState('')
+  const become = useCallback((user: User) => setWho(now => now && { ...now, user }), [])
 
   useEffect(() => session.onEnd(() => { setWho(null); setNote('Your visit has ended. Please sign in again.') }), [])
   useEffect(() => { // a reload keeps you in your room
@@ -42,7 +44,7 @@ export function App() {
   if (!ready) return null
   if (!who) return <SignIn note={note} onIn={(user, personal) => { setNote(''); setWho({ user, personal }) }} />
   const leave = (message = '') => { session.clear(); setNote(message); setWho(null) }
-  return <TeamRoom key={who.user.user_id + who.user.team_id} {...who} onMove={user => setWho({ ...who, user })} onLeave={leave} />
+  return <TeamRoom key={who.user.user_id + who.user.team_id} {...who} onMove={become} onLeave={leave} />
 }
 
 function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: boolean; onMove: (user: User) => void; onLeave: (note?: string) => void }) {
@@ -96,18 +98,19 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
       title: 'Delete this chat?', text: 'Its questions and answers are deleted for good.', action: 'Delete chat',
       onYes: () => { remove(`/chats/${id}`).then(() => { refreshChats(); setChat(now => now.id === id ? emptyChat : now) }, error => toast(messageOf(error))) },
     }),
-    confirm: setQuestion, leave: onLeave,
+    confirm: setQuestion, become: onMove, leave: onLeave,
     sweep: () => replay(beam.current, 'run'),
     // Both walls light up: which other team might know the answer is never revealed.
     hitWalls: () => walls.current?.querySelectorAll<HTMLElement>('.wall').forEach(wall => replay(wall, 'hit')),
     go: next => { setView(next); main.current?.focus({ preventScroll: true }) },
     askTeam: (question, to) => { setCarry({ question, team: to }); setView('requests') },
-  }), [user, personal, toast, refreshCounts, counts, chats, refreshChats, show, onLeave])
+  }), [user, personal, toast, refreshCounts, counts, chats, refreshChats, show, onMove, onLeave])
   useEffect(() => { replay(beam.current, 'run') }, [])
   useEffect(() => { // on a phone the menu scrolls sideways: keep the open page in sight
     if (innerWidth <= 820) document.querySelector('#menu [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
   }, [view])
 
+  const pages = personal ? PAGES : PAGES.filter(([page]) => page !== 'people') // the demo company has no admin
   const badge = (page: View) => page === 'gaps' ? counts.gaps : page === 'requests' ? counts.requests : page === 'docs' ? counts.conflicts : 0
   return (
     <RoomContext value={room}>
@@ -117,16 +120,13 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
           <nav id="menu" aria-label="Main">
             <p className="brand">TeamMind</p>
             <button className="find" onClick={() => setFinding(true)} aria-keyshortcuts="Control+K"><Icon name="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
-            {PAGES.map(([page, name]) => (
+            {pages.map(([page, name]) => (
               <button key={page} className="n" aria-current={view === page ? 'page' : undefined} onClick={() => { setCarry({ question: '' }); room.go(page) }}>
                 {name}{badge(page) > 0 && <i aria-label={`${badge(page)} open`}>{badge(page)}</i>}
               </button>
             ))}
             <div id="recent"><ChatList current={chat.id} started={chat.messages.length > 0} /></div>
-            <div id="me"><b>{user.name}</b>{personal
-              ? <select aria-label="Change team" value={user.team_id} onChange={event => changeTeam(event.target.value as TeamId).then(onMove, error => toast(messageOf(error)))}>
-                {TEAM_IDS.map(id => <option key={id} value={id}>{TEAMS[id].name}</option>)}</select>
-              : <span className="mut sm">{team.name} team</span>}<button onClick={() => onLeave()}>Sign out</button></div>
+            <div id="me"><b>{user.name}</b><span className="mut sm">{team.name} team{user.organization && <><br />{user.organization}</>}</span><button onClick={() => onLeave()}>Sign out</button></div>
           </nav>
           <main id="main" ref={main} tabIndex={-1} className={view === 'ask' ? 'ask' : ''}>
             {view === 'ask' && <Ask key={chatKey} chat={chat} setChat={setChat} asked={asked} onAsked={() => setAsked('')} />}
@@ -135,6 +135,7 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
             {view === 'docs' && <Documents />}
             {view === 'gaps' && <Gaps />}
             {view === 'requests' && <Requests key={carry.question + carry.team} carry={carry} />}
+            {view === 'people' && <People />}
             {view === 'profile' && <Profile />}
           </main>
         </div>
@@ -142,7 +143,7 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
           <button key={id} className="wall" style={vars({ '--w': TEAMS[id].c })} onClick={() => room.askTeam('', id)}
             aria-label={`${TEAMS[id].name} is sealed. Ask them through the glass.`}><span>{TEAMS[id].name}, sealed</span></button>
         ))}
-        {finding && <Finder pages={PAGES} chats={chats} onPage={room.go} onChat={room.openChat} onRead={room.read} onAsk={room.ask} onClose={() => setFinding(false)} />}
+        {finding && <Finder pages={pages} chats={chats} onPage={room.go} onChat={room.openChat} onRead={room.read} onAsk={room.ask} onClose={() => setFinding(false)} />}
         {reading && <Reader request={reading} onClose={() => setReading(null)} />}
         {question && <Confirm question={question} onClose={() => setQuestion(null)} />}
       </div>

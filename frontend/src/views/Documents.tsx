@@ -3,7 +3,7 @@ import { change, get, post, remove } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
 import { DocumentAge } from '../Dialogs'
 import { fromProof, Paper } from '../Paper'
-import { niceDate } from '../teams'
+import { niceDate, TEAMS } from '../teams'
 import type { Conflict, DocumentItem } from '../types'
 
 interface Check { conflicts: Conflict[]; documents: number }
@@ -86,7 +86,7 @@ export function Documents() {
       <ul className="pane docs">{documents?.map(d => (
         <li key={d.source}>
           <div><button className="title" onClick={() => room.read({ source: d.source })}>{d.title}</button><p>{d.writer}, {niceDate(d.date)}</p></div>
-          <span className={`st ${disputed.has(d.title) ? 'w' : d.superseded ? 'o' : ''}`}>{disputed.has(d.title) ? 'Needs a decision' : d.superseded ? 'Old version' : d.shared ? 'Shared' : d.uploaded ? (room.personal ? 'Added by you' : 'Added by your team') : 'Current'}</span>
+          <span className={`st ${disputed.has(d.title) ? 'w' : d.superseded ? 'o' : ''}`}>{disputed.has(d.title) ? 'Needs a decision' : d.superseded ? 'Old version' : d.shared ? 'Shared' : d.uploaded ? 'Added by your team' : 'Current'}</span>
           {room.personal && <>
             <button className="link" disabled={busy} aria-label={`Change the date of ${d.title}`} onClick={() => setDating(d)}>Date</button>
             <button className="link" disabled={busy} aria-label={`Delete ${d.title}`} onClick={() => room.confirm({
@@ -99,4 +99,7 @@ export function Documents() {
   )
 }
 
-const Privacy = () => <p className="mut sm">Only you can see these documents. Their text is stored in your private space and sent to OpenAI to answer you. Up to 20 files, 4 MB each.</p>
+function Privacy() {
+  const { user } = useRoom()
+  return <p className="mut sm">Everyone in the {TEAMS[user.team_id].name} team of {user.organization} sees these documents and can change or delete them. The other teams never see them. Their text is sent to OpenAI to answer you. Up to 20 files for the whole organization, 4 MB each.</p>
+}
