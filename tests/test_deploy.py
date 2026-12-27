@@ -1,8 +1,10 @@
 """The public site's package and its one-time database preparation. Offline and free."""
 
+import os
 import re
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.core import prepare_online
@@ -10,6 +12,7 @@ from app.core.config import settings
 from app.core.database import (AccountRow, ConversationRow, GapRow, InsightRow, MessageRow, ProfileRow, UserRow,
                                get_session)
 from app.ingestion.loaders import REPO_ROOT
+from app.main import Website
 from tests.helpers import visitor
 
 ONLINE = "DB_HOST=db.example.test\nDB_PORT=5432\nDB_NAME=online\nDB_USER=owner\nDB_PASSWORD=test-only\n"
@@ -32,6 +35,23 @@ def test_the_website_does_not_mention_the_demo_company():
     files = [f for f in (REPO_ROOT / "frontend" / "src").rglob("*")
              if f.suffix in (".ts", ".tsx", ".js", ".css") and ".test." not in f.name]
     assert files and [f.name for f in files if DEMO_WORDS.search(f.read_text(encoding="utf-8"))] == []
+
+
+def test_a_browser_never_keeps_an_old_page_after_an_update(tmp_path):
+    """The host gives every file the same date, so two versions of the same length look the same to a browser."""
+    def publish(name: str, text: str) -> None:
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        os.utime(tmp_path / name, (1_540_000_000, 1_540_000_000))
+
+    (tmp_path / "assets").mkdir()
+    publish("index.html", "script-old")
+    publish("assets/app-1.js", "same")
+    browser = TestClient(Website(directory=tmp_path, html=True))
+    page, script = browser.get("/"), browser.get("/assets/app-1.js")
+    publish("index.html", "script-new")
+    again = browser.get("/", headers={"If-None-Match": page.headers["etag"], "If-Modified-Since": page.headers["last-modified"]})
+    assert (again.status_code, again.text) == (200, "script-new")
+    assert browser.get("/assets/app-1.js", headers={"If-None-Match": script.headers["etag"]}).status_code == 304
 
 
 # ---- the online database ----

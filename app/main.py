@@ -6,10 +6,11 @@ Interactive docs:           http://127.0.0.1:8000/docs
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from threading import Thread
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 
@@ -84,7 +85,20 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+class Website(StaticFiles):
+    """Tells a browser "you already have this" only for files in assets/, whose names change with their content.
+
+    Everything else is always sent in full. The host gives every file the same date, so a new index.html of
+    the same length looks unchanged. A browser would keep the old page, whose scripts are gone: a white screen.
+    """
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        if Path(full_path).parent.name == "assets":
+            return super().file_response(full_path, stat_result, scope, status_code)
+        return FileResponse(full_path, status_code, headers={"Cache-Control": "no-cache"}, stat_result=stat_result)
+
+
 # The built website (npm run build in frontend/). Last, so it never hides an API route.
 WEBSITE = REPO_ROOT / "frontend" / "dist"
 if WEBSITE.is_dir():
-    app.mount("/", StaticFiles(directory=WEBSITE, html=True), name="website")
+    app.mount("/", Website(directory=WEBSITE, html=True), name="website")
