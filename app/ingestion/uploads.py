@@ -1,4 +1,4 @@
-"""Turn one uploaded DOCX or PDF into chunks in the uploader's team collection.
+"""Turn one uploaded DOCX, PDF or Markdown file into chunks in the uploader's team collection.
 
 The same loader and splitter as the corpus are used, so uploaded and corpus documents
 are searched in exactly the same way.
@@ -22,6 +22,7 @@ from app.core.config import reference_date
 from app.ingestion import private_store
 from app.ingestion.indexer import COLLECTIONS, get_embeddings, replace_document
 from app.ingestion.loaders import BOOL_FIELDS, REPO_ROOT, make_section, load_docx
+from app.ingestion.markdown import load_markdown
 from app.ingestion.splitter import split_documents
 from app.security.instructions import is_order, without_orders
 
@@ -33,7 +34,7 @@ MAX_TEXT_CHARS = 40_000
 INTRO_HEADING = "Introduction"
 MAX_PDF_PAGES = 60
 NOTE = "Note: "  # how the title of an answered gap starts; the website relies on it
-FILE_TYPES = (".docx", ".pdf")
+FILE_TYPES = (".docx", ".pdf", ".md")
 
 
 class InvalidDocument(Exception):
@@ -66,7 +67,7 @@ def safe_filename(filename: str) -> str:
     name = filename.replace("\\", "/").rsplit("/", 1)[-1]
     suffix = Path(name).suffix.lower()
     if suffix not in FILE_TYPES:
-        raise InvalidDocument("Only .docx and .pdf files are supported")
+        raise InvalidDocument("Only Word (.docx), PDF and Markdown (.md) files are supported")
     stem = re.sub(r"[^\w .()-]", "_", Path(name).stem).strip(" .")[:100]
     if not stem:
         raise InvalidDocument("The file needs a name")
@@ -108,7 +109,28 @@ def load_pdf(content: bytes, row: dict) -> Iterator[Document]:
             yield make_section([("para", "\n".join(lines))], f"Page {number}", row, confidential)
 
 
+def _markdown_text(content: bytes) -> str:
+    if content.startswith((b"\xff\xfe", b"\xfe\xff")):  # how Windows PowerShell saves text
+        encoding = "utf-16"
+    else:
+        encoding = "utf-8-sig"
+    try:
+        text = content.decode(encoding)
+    except UnicodeDecodeError as error:
+        raise InvalidDocument("The Markdown file could not be read. Save it as UTF-8 text and try again") from error
+    if "\x00" in text:
+        raise InvalidDocument("The file is not a Markdown text file")
+    if len(text) > 3 * MAX_TEXT_CHARS:  # its marks do not count, but nobody needs this many
+        raise InvalidDocument(f"The document has more than {MAX_TEXT_CHARS:,} characters; split it into smaller files")
+    return re.sub(r"[ \t]{41,}", " " * 40, text)  # endless spaces would make the patterns slow
+
+
 def _load(name: str, content: bytes, row: dict) -> list[Document]:
+    if name.endswith(".md"):
+        sections = list(load_markdown(_markdown_text(content), row, INTRO_HEADING))
+        if not sections:
+            raise InvalidDocument("The file contains no text")
+        return sections
     if name.endswith(".pdf"):
         return list(load_pdf(content, row))
     _check_archive(content)

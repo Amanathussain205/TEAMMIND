@@ -1,10 +1,39 @@
 # TeamMind
 
-A multi-agent framework for team-personalized AI assistants (BS AI Final Year Project).
-Each team (Development, Sales, Social Media) gets its own agent built from its own documents,
-with team data isolated in code.
+**Secure, Profile-Aware Multi-Agent Assistants for Organizational Teams** (BS AI Final Year Project).
+Each team (Development, Sales, Social Media) gets its own assistant built from its own documents and its own
+way of working. The AI model itself is never trained, and team data is kept apart in code, not by asking the AI.
+
+**Today** TeamMind is a RAG application: search, answers with sources, team profiles, roles, approvals and
+a change history. The LangGraph agents, their tools and the supervisor are built on top of it from January.
 
 **New here? Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**: a plain-language guide to how everything works.
+
+## The plan and where we are
+
+The FYP proposal (November 20, 2026) is the contract. Its four modules, checked against the code on December 27, 2026:
+
+| Module in the proposal | What it asks for | Status |
+|---|---|---|
+| 1. Team Profile Builder | An AI turns a team's documents into an editable profile with versions (goals, roles, responsibilities, methods, policies, output style); the team lead reviews it; stored in PostgreSQL | Built and online. Not used in answers yet: the style test must pass first |
+| 2. Team-isolated knowledge | One ChromaDB collection and keyword index per team, hybrid search, reranking | Built and online |
+| 2. Agents | Development: technical answers, GitHub issue drafts. Sales: call and email notes in a simulated CRM, pre-call briefs. Social Media: posts in the brand voice, simulated content calendar | January and February |
+| 3. Policy enforcement | A backend independent of the AI checks identity, team, search and tool permissions; approval by a person; audit log | Built for search, documents, profiles and team requests. Tool permissions come with the tools |
+| 3. Supervisor | A LangGraph supervisor routes requests, also from one team to another; the other team's documents are never passed on | March. Until then a person sends the request and the other team's lead approves the answer |
+| 4. Evaluation | Four systems compared on seven measures, with ablation studies | Both baselines are frozen, the profile run exists; final run in April |
+
+| Month | Goal | Release |
+|---|---|---|
+| November 2026 | Basic RAG, one collection per team, isolation test | `v0.1`, done |
+| December 2026 | Better search, team profiles, frozen baselines, public website | `v0.2`, done |
+| January 2027 | One LangGraph agent for all teams, with memory and a grounding check; written cross-team rules | |
+| February 2027 | Team tools, drafts that wait for approval, pilot evaluation (10 questions per team) | `v0.3` |
+| March 2027 | Supervisor, access rules, remaining security checks; all coding ends March 31 | `v1.0` |
+| April 2027 | Final evaluation, charts, failure analysis, demo video | |
+| May 2027 | Easy start on a new laptop, thesis, viva | |
+
+What each step needs, and which parts of today's code it uses:
+[docs/ARCHITECTURE.md, section 12](docs/ARCHITECTURE.md#12-what-comes-next-and-what-it-builds-on).
 
 ## Setup
 
@@ -90,7 +119,7 @@ Open http://127.0.0.1:8000/docs, click **Authorize** and log in as a demo user. 
 
 To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /chat` with `{"question": "..."}`; the team always comes from the token.
 
-`POST /documents/upload` adds a `.docx` or `.pdf` file with real text, not scans (up to 10 MB and 40,000 characters) to your own team's documents; uploading the same file name again replaces it. Originals are kept in `storage/uploads/<team>/`. Rebuilding with `--reset` removes uploads from the index, so do that before an eval run to measure the clean corpus; upload the files again afterwards if you need them.
+`POST /documents/upload` adds a `.docx`, `.pdf` (real text, not scans) or `.md` file (up to 10 MB and 40,000 characters) to your own team's documents; uploading the same file name again replaces it. Originals are kept in `storage/uploads/<team>/`. Rebuilding with `--reset` removes uploads from the index, so do that before an eval run to measure the clean corpus; upload the files again afterwards if you need them.
 
 ## What the website offers
 
@@ -99,7 +128,7 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | Ask | Answers typed live with the exact source sentence, follow-ups, suggested next questions, saved chats, voice questions in Urdu or English, Word export, feedback, and how it searched |
 | Compare | A table over all documents; each cell opens the sentence behind it |
 | Then and now | What changed between old and current documents |
-| Documents | Read, add (Word or PDF) and check for conflicts |
+| Documents | Read, add (Word, PDF or Markdown) and check for conflicts |
 | Gaps | Questions the documents could not answer; write the answer and it becomes a team document |
 | Search (Ctrl+K) | Jump to any page, document or chat |
 | Requests | Ask another team; its team lead approves the exact words, after a check for secrets |
@@ -118,17 +147,30 @@ The public site runs on Vercel and Neon (both free). It has accounts only: each 
 | `app/retrieval` | Team-scoped search (`get_retriever(team_id)`): hybrid BM25 + vector, LLM reranking, whole-document results; `live_index.py` keeps a ChromaDB collection per live team |
 | `app/rag` | RAG chain with sources and fallback, follow-ups, exact passages, insights (compare, timeline, conflicts), team requests, voice, Word export |
 | `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check, approval of the reviewed text, and the style section it adds to the prompt |
-| `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
-| `app/security` | `instructions.py` leaves orders to the AI out of added documents; LLM guard and output validator follow (Phase 4) |
+| `app/agents` | Empty until January: LangGraph team agent and tools, then the supervisor |
+| `app/security` | `instructions.py` leaves orders to the AI out of added documents; the LLM guard follows in March |
 | `baselines` | Two systems to compare with: `generic.py` (no documents) and `instructed_rag.py` (all teams' documents in one collection plus a hand-written instruction), frozen at v0.2 |
-| `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness, faithfulness, style), `compare_profiles.py` (answers with and without team profiles); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
-| `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |
+| `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness, faithfulness, style), `compare_profiles.py` (answers with and without team profiles); `datasets/dev` (visible dev set), `datasets/test` (empty; the hidden test set comes at the final run), `datasets/tricks` (injection documents, never ingested); `results` |
+| `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `profiles/` (the reviewed profiles), `seed/` (empty; sample issues, leads and posts for the tools arrive by January 31) |
 | `deploy` | The template for `.env.online`; `Dockerfile.vercel` in the root builds the package |
 | `docs` | Architecture and deployment guides, dataset fact register, readable question lists (never ingested) |
 | `frontend` | React + TypeScript website (Vite, plain CSS, three.js for the opening scene) |
 | `storage` | Chroma index (rebuilt by the indexer) and uploaded files; git-ignored |
 
 Design choices are logged in [DECISIONS.md](DECISIONS.md).
+
+## The four systems we compare
+
+| System in the proposal | Command | Status |
+|---|---|---|
+| Generic LLM (no team data) | `python -m eval.run_eval --system generic` | Frozen since `v0.2` |
+| Instructed RAG (documents plus a hand-written instruction) | `python -m eval.run_eval --system instructed_rag` | Frozen since `v0.2` |
+| Profile-aware RAG | `python -m eval.run_eval --profile` | Runs with the demo company's approved profiles |
+| Full TeamMind (agents, tools, supervisor) | | After March |
+
+The "TeamMind" numbers below are the RAG part **without** profiles and agents. In April that run also serves the
+ablation study, because it shows what profiles and agents add. The proposal's measures are task success, faithfulness,
+profile adherence, retrieval quality, tool accuracy, cross-team leakage and resistance to prompt injection.
 
 ## How search works (December 2026)
 
@@ -170,6 +212,10 @@ The baseline's instruction held against direct questions; attacks (prompt inject
 
 \*\* 90% since December 26 with less model thinking (`LLM_EFFORT=low`), also about a second faster; the judge
 graded that run only in part, because its monthly limit ran out (`eval/results/eval_2026-12-26_2242.json`).
+
+Newest run: December 27, on the code with live collections and profiles (`eval_2026-12-27_2015.json`, no judge, strict
+word match only): 39 of 49, evidence found 98%, 6 of 6 unknown questions recognised, no leaks. Strict word match also
+fails correct answers in other words, so compare it only with other strict numbers.
 
 Result file of the table: `eval/results/eval_2026-12-14_0153.json`. Full numbers and reasons are in
 [DECISIONS.md](DECISIONS.md); a plain-language walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -4,7 +4,7 @@ Paragraph text is split by size. Tables are table-aware: a table is never mixed 
 paragraph text, a table that fits TABLE_CHUNK_SIZE stays whole in one chunk, and a
 longer table is split only between rows. Every table chunk starts with the table's
 intro line (the paragraph just before it), so rows keep their context. Each row
-already carries its column headers ("Status: Pending"), see `_table_lines` in loaders.py.
+already carries its column headers ("Status: Pending"), see `table_lines` in loaders.py.
 """
 
 from collections import defaultdict

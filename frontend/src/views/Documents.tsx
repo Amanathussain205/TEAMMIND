@@ -51,14 +51,14 @@ export function Documents() {
     setCheck({ result: await post<Check>('/insights/conflicts/decide', { key, decision }) }); room.refreshCounts() })
 
   const add = <>
-    <button className={`btn ${documents?.length ? '' : 'go'}`} disabled={busy} onClick={() => file.current?.click()}>{busy ? 'One moment' : 'Add a Word or PDF file'}</button>
-    <input ref={file} type="file" accept=".docx,.pdf" hidden onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ''; if (chosen) room.personal ? setAdding(chosen) : upload(chosen) }} />
+    <button className={`btn ${documents?.length ? '' : 'go'}`} disabled={busy} onClick={() => file.current?.click()}>{busy ? 'One moment' : 'Add a Word, PDF or Markdown file'}</button>
+    <input ref={file} type="file" accept=".docx,.pdf,.md" hidden onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ''; if (chosen) room.personal ? setAdding(chosen) : upload(chosen) }} />
     {adding && <DocumentAge name={adding.name} action="Add document" onSave={(date, old) => upload(adding, date, old)} onClose={() => setAdding(null)} />}
   </>
   if (documents?.length === 0) return (
     <>
       <h1>Add your first document</h1>
-      <p className="lead">This room is empty. TeamMind answers only from the Word and PDF files you add here.</p>
+      <p className="lead">This room is empty. TeamMind answers only from the Word, PDF and Markdown files you add here.</p>
       <div className="row start">{add}</div>
       {room.personal && <Privacy />}
     </>

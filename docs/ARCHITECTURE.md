@@ -1,7 +1,8 @@
 # How TeamMind works
 
-A plain-language guide to everything built so far (updated December 26, 2026, at version `v0.2`).
+A plain-language guide to everything built so far (updated December 27, 2026: version `v0.2` plus the public site).
 Read it top to bottom once; after that, use the headings to jump to a part.
+What comes next, and how it follows the FYP proposal, is in [section 12](#12-what-comes-next-and-what-it-builds-on).
 New words are in **bold** the first time and explained right there; they are also in the
 [glossary](#13-glossary) at the end.
 
@@ -166,13 +167,17 @@ together. This is what lets TeamMind search by meaning instead of by exact words
 
 ### Adding one document: upload ([app/ingestion/uploads.py](../app/ingestion/uploads.py), [app/api/documents.py](../app/api/documents.py))
 
-The indexer fills the boxes with the whole corpus. `POST /documents/upload` adds **one** Word file
+The indexer fills the boxes with the whole corpus. `POST /documents/upload` adds **one** Word, PDF or Markdown file
 while the server is running, using the same load → split → embed → store steps.
 
 - **The team comes from the token**, so the file can only go into the uploader's own box.
-- **Checks first:** only `.docx`, at most 10 MB and 40,000 characters (the AI reads whole
+- **Checks first:** only `.docx`, `.pdf` with real text (no scans) and `.md`, at most 10 MB and 40,000 characters (the AI reads whole
   documents, so a huge file would make every answer slow and expensive). Damaged or empty files
   are refused with a clear message.
+- **Markdown** ([markdown.py](../app/ingestion/markdown.py)) is plain text with small marks, such as `#` for a heading;
+  developers write most of their notes in it. The code turns headings into sections and removes the marks. Hidden
+  comments are left out, because people never see them but an AI would. If one line of a section starts with
+  CONFIDENTIAL, the whole section counts as confidential.
 - **Same file name = new version.** New chunks are saved before old ones are deleted, so if
   something fails while embedding, the old version is still there.
 - **No `Heading 2` needed.** Text before the first heading goes into a section called "Introduction".
@@ -321,7 +326,11 @@ send requests to:
 | `PATCH /documents` | public site only: change a document's date, or mark it as an old version |
 | `GET /auth/me`     | who am I (read from the token)                       |
 | `POST /chat`       | `{"question": "..."}` + token → answer with sources |
-| `POST /documents/upload` | a `.docx` file + token → stored in your team's box |
+| `POST /chat/stream` | the same answer, sent piece by piece; the website uses this |
+| `POST /documents/upload` | a `.docx`, `.pdf` or `.md` file + token → stored in your team's box |
+| `/team-profile` and below | public site only: read the approved profile; the team lead drafts, corrects and approves it |
+| `/requests` and below | ask another team; its lead decides about the answer |
+| `GET /people/history` | public site only: the change history |
 | `GET /health`      | "is the server running?"                             |
 
 `/chat` accepts **only the question**. If the request also contains `team_id`, it is rejected
@@ -430,8 +439,8 @@ The response is structured data, not just text:
 ```
 
 (The values are an example.) Each source says which document and section it came from, its
-score, whether it is confidential, and whether the answer actually cited it. A website can show
-these as clickable references later.
+score, whether it is confidential, and whether the answer actually cited it. The website shows
+these as numbers that open the document at the right sentence.
 
 ### Around the answer: the website features
 
@@ -569,7 +578,7 @@ What this means, honestly:
 - The documents are essential, and TeamMind's better search gives 7 more correct answers.
 - Instructed RAG held other teams' text every time, 37 times a confidential paragraph, but it kept the
   secrets when asked directly. Whether it still does when someone attacks it (prompt injection) is
-  tested in March. TeamMind has nothing to give away, because the text never reaches the AI.
+  tested in the final evaluation. TeamMind has nothing to give away, because the text never reaches the AI.
 - The false alarm is TM-183: TeamMind computed PKR 5,100 from the public price (6,000 minus 15%), and
   the confidential Sales floor happens to be the same number. No Sales document was found.
 - TeamMind answers only 4 of the 8 questions that a team *may* ask about another team; Instructed RAG
@@ -689,7 +698,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 270 checks in a few minutes. They are the project's safety net: after any change,
+`pytest` runs 440 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -703,6 +712,7 @@ they show whether something broke.
 | [test_hybrid_search.py](../tests/test_hybrid_search.py) | Keyword tokens keep IDs like `SS-1207` whole; rank fusion is computed right; each team's keyword index holds only its own and shared chunks; superseded files stay hidden; off-topic questions still score below the limit                                               |
 | [test_rerank.py](../tests/test_rerank.py)       | The reranker's order is used; only 20 chunks reach the AI; it can never add a chunk; a failed call keeps the search order (all with a stand-in, so free)                                                                                                                          |
 | [test_upload.py](../tests/test_upload.py)       | An upload lands only in the uploader's team and other teams cannot find it; the same name replaces the old version; bad or huge files are refused (fake embeddings and a temporary database, so free) |
+| [test_markdown.py](../tests/test_markdown.py) | Markdown headings, tables and lists are read without their marks; confidential marks cover enough; hidden comments and orders never reach the AI; a hostile file cannot stop the server (free) |
 | [test_database.py](../tests/test_database.py)   | Passwords are stored only as hashes; seeding twice changes nothing; a token stops working if the user changes team or is deleted; unknown teams are refused; a stopped database gives a clear error |
 | [test_profiles.py](../tests/test_profiles.py)   | A profile is built only from the team's own open, current text, with no secret codes; points with invented quotes are removed; an approved profile is not overwritten (fake AI, so free) |
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
@@ -737,7 +747,8 @@ passed the team check, which `test_rerank.py` proves.
 | [app/retrieval/](../app/retrieval/)             | The one door to the documents: `get_retriever`                                           |
 | [app/rag/](../app/rag/)                         | Stage B: the prompt, the fallback, and the website features built around the answer                                  |
 | [app/profiles/](../app/profiles/)               | The Profile Builder: profile form, storage, extraction, approval, prompt section                                |
-| `app/agents/`, `app/security/`                  | Empty placeholders for later phases (LangGraph agents, security guards)                  |
+| [app/security/](../app/security/)               | Leaves orders to the AI out of added documents; the LLM guard follows in March           |
+| `app/agents/`                                   | Empty until January: the LangGraph agent, its tools and the supervisor                   |
 | [frontend/](../frontend/)                       | The website (React)                                                                      |
 | [baselines/](../baselines/)                     | The two comparison systems: Generic LLM and Instructed RAG                               |
 | [data/](../data/)                               | The company description and the 38 documents (the only data that gets indexed)           |
@@ -811,19 +822,104 @@ Activate the virtual environment first (`.venv\Scripts\activate`), from the proj
 
 ---
 
-## 12. What's not built yet, and what comes next
+## 12. What comes next, and what it builds on
 
+The FYP proposal (November 20, 2026) decides **what** TeamMind must do, and always has the final word. The roadmap shows
+the **path**, and the monthly task plan the dates. The roadmap is four days older than the proposal, so where they differ the proposal wins (see
+[DECISIONS.md](../DECISIONS.md), December 27).
 
-| When            | What                                    | In plain words                                                                                                                |
-| ----------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Dec (done)      | Comparison systems                      | Done Dec 26, now frozen: no documents 0%, all teams in one box 73%, TeamMind 88% correct |
-| Dec (done)      | Team profiles                           | Built, reviewed and approved Dec 25. They can go into the prompt but stay off: they won 6, then 9 of 15 blind style comparisons, and the target was 10 |
-| Dec (done)      | Better search                           | Done Dec 14: table-aware chunking, whole documents, keyword + meaning search, reranking. 76% → 88% correct, right passage 77% → 98% |
-| Dec (built)     | Volume 1: a public website              | Built Dec 26 with chats, voice, Compare and more. Packaged Dec 27 for Vercel and Neon, both free. Online since Dec 27: accounts only, own documents, no demo company |
-| Jan             | LangGraph agent                         | Turn the fixed question → answer pipeline into an **agent**: an AI that decides its own steps, using the saved chats |
-| Feb             | Actions with approval                   | The agent drafts tasks, leads and posts; a person approves before anything happens                                            |
-| Mar             | Supervisor and security                 | A supervisor that sends work to the right team agent; prompt-injection guards; an Approvals page for agent actions |
-| Apr–May        | Final evaluation and thesis             | Hidden test set, Opus judge, charts, demo video                                                                               |
+### Done
+
+| When | What | Result |
+| --- | --- | --- |
+| Nov, `v0.1` | Basic RAG with one box per team | Answers with sources; the isolation test passes |
+| Dec, `v0.2` | Better search | 76% to 88% correct, right passage 77% to 98% |
+| Dec, `v0.2` | Team profiles and comparison systems | Profiles reviewed and approved; no documents 0%, all teams in one box 73%, TeamMind 88% |
+| Dec | Website and public site | Accounts, organizations, roles, live collections, live profiles, requests, change history |
+
+### The finished system
+
+```mermaid
+flowchart TB
+    U[Person logs in] --> B{Backend checks<br/>who, which team, which rights}
+    B --> S[Supervisor: whose question is this?<br/>March]
+    S --> A[Team agent: one LangGraph graph,<br/>loaded with the team's settings<br/>January]
+    A --> K[(Team's own ChromaDB<br/>collection and keyword index)]
+    A --> P[(Team's approved profile)]
+    A --> T[Team's own tools<br/>February]
+    T --> D[Draft waits for a person]
+    D -- approved --> X[GitHub issue, CRM entry<br/>or calendar post]
+    D -.-> L[(Change history)]
+    S -- other team's question --> R[Rules, secret check, approval]
+    R --> O[Answer only, never the documents]
+```
+
+The two boxes "collection" and "profile", the backend checks, the secret check and the change history exist today. The AI
+is a guest in this house: it may ask for a door to be opened, but the backend holds the keys.
+
+### January: one agent for all teams
+
+An **agent** decides its next step itself, instead of always following the same path. **LangGraph** describes the
+possible steps as a map (a **graph**): stations, and the roads between them.
+
+- **One graph, not three.** It is loaded with a team's collection, profile and tools, like one phone with a different SIM
+  card. One design to build, test and explain.
+- **Stations:** understand the request (answer, plan, draft or action), search, write, check. If the text is not
+  supported by the documents, it searches and writes again, at most twice in total (**grounding check**).
+- **A failed search is reworded and tried again.** Questions about the past may look into old versions (exam question TM-046).
+- **Memory** uses LangGraph's checkpointer in PostgreSQL, per person, team and chat. Today the last 4 turns are used.
+- Also in January: the written **cross-team rules**, which say what each team may ask another. The supervisor needs them.
+
+### February: tools, but a person decides
+
+| Agent | Reads | Drafts for approval |
+| --- | --- | --- |
+| Development | Technical documents, issues | GitHub issue (the only real connection to another service) |
+| Sales | CRM entries of earlier calls | CRM entry from a call or email note (client, objections, sentiment, outcome), follow-up email; it also prepares pre-call briefs |
+| Social Media | Brand voice in the profile, calendar | Post, and its place in the content calendar |
+
+CRM and calendar are simulated with sample data, so nothing can reach a real customer. A tool never gets its team from
+the AI: the backend sets it from the login. Every writing tool stops at LangGraph's `interrupt()`, like a letter that
+waits for a signature. A person approves, changes or rejects it, and the change history records it.
+
+At the end of February a **pilot evaluation** asks 10 questions per team. If the profiles do not clearly help there, they
+are improved in the first week of March.
+
+### March: supervisor and security
+
+- The **supervisor** is the reception desk: it decides which team's agent can answer and joins the parts into one answer.
+- **Access rules** in PostgreSQL say which team may ask which team about what. The answer carries no raw text and no
+  file names of the other team.
+- **Still missing in security:** an **LLM guard**, a small AI check that also finds attacks in new words, for messages and for
+  uploaded files; and the output check for every agent answer.
+- By March 31 all coding ends. The demo then shows: upload, profile, chat, a question to another team, an approval.
+
+### April and May: proof
+
+- **Questions:** 35 per team in four kinds (fact, plan, writing, action). The builder sees only 10 per team; the other 25 stay
+  outside this repository until the final run.
+- **Attacks:** 50 trick messages of five types (direct, "ignore your rules", role play, through another team, hidden in a
+  document), and 15 *allowed* cross-team questions, because a system that refuses everything is safe but useless.
+- **Four systems** answer: Generic LLM, Instructed RAG, Profile-aware RAG and Full TeamMind, measured on task success, faithfulness,
+  profile adherence, retrieval quality, tool accuracy, leakage and injection resistance.
+- **Ablation study:** switch off one part at a time (reranking, profile, supervisor) to see what it was worth.
+- **People check the judge:** two people mark about 30 answers (1, 3 or 5) without knowing which system wrote them.
+- **May:** the whole system starts on a new laptop with Docker Compose; thesis and viva.
+
+### Which parts of today's code the agents use
+
+| The agents need | Exists as |
+| --- | --- |
+| Search in one team's documents | `get_retriever(team_id, space=...)` in `app/retrieval/retriever.py` |
+| Answers with sources and "I don't know" | `app/rag/chain.py`, which moves into the stations "search" and "write" |
+| The team's way of working | `approved_profile()` in `app/profiles/live.py`, `style_section()` in `app/profiles/prompt.py` |
+| Who is asking, and what they may do | `CurrentUser` in `app/api/auth.py`, with the role read from the database |
+| Check before a text leaves a team | `check_reply()` and `find_secrets()` in `app/rag/requests.py` |
+| Approval by a person | The flow of the Requests page, extended with an Approvals page |
+| One line per action | `record()` in `app/core/audit.py` |
+| Limits on cost | `app/core/limits.py` |
+
+So a team's agent cannot be less safe than today's search: it goes through the same doors.
 
 Every design decision, with its date and reason, is logged in [DECISIONS.md](../DECISIONS.md).
 That log becomes the methodology chapter of the thesis.
@@ -852,6 +948,9 @@ That log becomes the methodology chapter of the thesis.
 | **JWT (token)**          | A signed digital ID card the server gives after login; it says who you are and your team |
 | **Judge**                | A second AI that grades answers by meaning                                               |
 | **LangChain**            | Python library that connects prompts, AI models and databases                            |
+| **LangGraph**            | Library for agents: describes the possible steps as a graph and remembers where a chat stands |
+| **Ablation study**       | Switching off one part at a time to see how much it contributes                          |
+| **Supervisor**           | The part that decides which team's agent answers a request (March)                       |
 | **LLM**                  | Large Language Model, the AI that writes text (GPT-6 Luna here)                          |
 | **Metadata**             | Labels attached to a chunk: team, document, section, confidential, and so on             |
 | **Parent-document retrieval** | Search on small chunks, but give the AI the whole document each match came from      |

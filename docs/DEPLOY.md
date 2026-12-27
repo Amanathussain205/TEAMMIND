@@ -11,7 +11,7 @@ The version described here has accounts only and no demo company.
 - `Dockerfile.vercel` builds the website and the API into one container. Vercel wakes it up when
   someone visits and stops it after 5 minutes without visitors.
 - **Accounts only:** the container sets `DEMO_LOGIN=true`. Each account has its own organization with a private space that starts
-  empty and holds only the Word and PDF files its owner adds.
+  empty and holds only the Word, PDF and Markdown files its owner adds.
 - **No demo company:** its documents, people and profiles are not in the container, and the code
   refuses to open them on the public site.
 - **Database:** documents (text and search vectors), chats, gaps, requests and daily limits are in Neon,

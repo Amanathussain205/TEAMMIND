@@ -1,4 +1,4 @@
-"""The team's documents: list them, read one, and add a DOCX or PDF to the caller's own team only."""
+"""The team's documents: list them, read one, and add a DOCX, PDF or Markdown file to the caller's own team only."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -70,14 +70,14 @@ def read_document(source: str, user: CurrentUser) -> dict:
 @router.post("/upload", response_model=UploadResult, status_code=201)
 def upload(file: UploadFile, user: CurrentUser, request: Request, document_date: Annotated[DocumentDate | None, Form()] = None,
            old: Annotated[bool, Form()] = False) -> UploadResult:
-    """Add a DOCX or PDF to your own team's documents. Uploading the same file name again replaces it.
+    """Add a DOCX, PDF or Markdown file to your own team's documents. Uploading the same file name again replaces it.
 
     `document_date` is the document's own date (today if missing), `old` marks a version that a newer one replaced.
     """
     # The team is taken from the verified token; the endpoint has no team field at all.
     filename = file.filename or ""
     if not filename.lower().endswith(FILE_TYPES):
-        raise HTTPException(415, "Only .docx and .pdf files are supported")
+        raise HTTPException(415, "Only Word (.docx), PDF and Markdown (.md) files are supported")
     most = MAX_ONLINE_BYTES if user.is_visitor else MAX_UPLOAD_BYTES
     content = file.file.read(most + 1)
     if len(content) > most:

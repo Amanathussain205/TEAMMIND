@@ -27,8 +27,8 @@ def read_manifest(manifest_path: Path | str = DEFAULT_MANIFEST) -> list[dict]:
     return rows
 
 
-def _table_lines(table: Table) -> list[str]:
-    rows = [[" ".join(cell.text.split()) for cell in row.cells] for row in table.rows]
+def table_lines(rows: list[list[str]]) -> list[str]:
+    """One line per row, with the column's name before each value, so a row makes sense on its own."""
     if len(rows) < 2:
         return [" | ".join(row) for row in rows if any(row)]
     header, body = rows[0], rows[1:]
@@ -46,7 +46,7 @@ def _iter_blocks(doc: DocxDocument) -> Iterator[tuple[str, str]]:
             if value:
                 yield ("heading" if para.style.name == "Heading 2" else "para", value)
         elif tag == "tbl":
-            lines = _table_lines(Table(element, doc))
+            lines = table_lines([[" ".join(cell.text.split()) for cell in row.cells] for row in Table(element, doc).rows])
             if lines:
                 yield "table", "\n".join(lines)
 
