@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { get, post } from '../api'
-import { useAction, useLoad, useRoom } from '../context'
+import { ANALYSIS_COST, useAction, useLoad, useRoom } from '../context'
+import { Loading } from '../Loading'
 import { fromProof, Paper } from '../Paper'
 import type { Comparison, Proof } from '../types'
 
@@ -8,6 +9,8 @@ interface Usual { subject: string; questions: string[]; result: Comparison | nul
 
 export function Compare() {
   const room = useRoom()
+  const [subject, setSubject] = useState('')
+  const [questions, setQuestions] = useState('')
   const { data: usual, error } = useLoad(() => get<Usual>('/insights/compare'))
   const { busy, run } = useAction()
   const [made, setMade] = useState<Comparison | null>(null)
@@ -15,17 +18,15 @@ export function Compare() {
   const [open, setOpen] = useState<Proof | null>(null)
   const table = made ?? usual?.result
 
-  const build = (subject: string, questions: string[]) => run(async () => {
-    room.sweep()
-    setMade(await post<Comparison>('/insights/compare', { subject, questions }))
-    setHidden([]); setOpen(null)
-  })
-  const own = (event: FormEvent<HTMLFormElement>) => {
+  const build = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const questions = String(form.get('questions')).split(',').map(q => q.trim()).filter(Boolean)
-    if (questions.length > 5) return room.toast('Use at most five questions')
-    build(String(form.get('subject')), questions)
+    const asked = questions.split(',').map(q => q.trim()).filter(Boolean)
+    if (!asked.length || asked.length > 5) return room.toast('Write one to five questions, with commas between them')
+    run(async () => {
+      room.sweep()
+      setMade(await post<Comparison>('/insights/compare', { subject, questions: asked }))
+      setHidden([]); setOpen(null)
+    })
   }
   const toggle = (i: number) => {
     if (!hidden.includes(i) && hidden.length === table!.questions.length - 1) return room.toast('Keep at least one question')
@@ -38,9 +39,13 @@ export function Compare() {
       <h1>Compare things side by side</h1>
       <p className="lead">TeamMind reads every document and fills one cell per question. Select a cell to see the sentence behind it.</p>
       {error && <p className="problem" role="alert">{error}</p>}
-      {usual && !table && (
-        <div className="row start"><button className="btn go" disabled={busy} onClick={() => build(usual.subject, usual.questions)}>{busy ? 'Reading every document' : `Compare every ${usual.subject}`}</button></div>
-      )}
+      {!usual && !error && <Loading />}
+      {usual && <form className="pane new" onSubmit={build}>
+        <div><label htmlFor="subject">What to compare</label><input className="f" id="subject" value={subject} onChange={event => setSubject(event.target.value)} minLength={2} maxLength={60} required autoComplete="off" placeholder={usual.subject} /></div>
+        <div><label htmlFor="questions">Questions, separated by commas</label><input className="f" id="questions" value={questions} onChange={event => setQuestions(event.target.value)} minLength={2} required autoComplete="off" placeholder={usual.questions.join(', ')} /></div>
+        <button className="btn go" disabled={busy}>{busy ? 'Reading every document' : 'Compare'}</button>
+        <p className="mut sm wide">{room.personal && `Counts as ${ANALYSIS_COST} of today’s questions. `}<button type="button" className="link" onClick={() => { setSubject(usual.subject); setQuestions(usual.questions.join(', ')) }}>Fill in an example</button></p>
+      </form>}
       {table && <>
         <div className="chips" role="group" aria-label="Questions to show">
           {table.questions.map((name, i) => <button key={name} aria-pressed={!hidden.includes(i)} onClick={() => toggle(i)}>{name}</button>)}
@@ -60,11 +65,6 @@ export function Compare() {
             {open && <Paper sheet={fromProof(open)} onClose={() => setOpen(null)} />}
           </div>
         )}
-        <form className="pane new" onSubmit={own}>
-          <div><label htmlFor="subject">Compare something else</label><input className="f" id="subject" name="subject" minLength={2} maxLength={60} required placeholder="release" /></div>
-          <div><label htmlFor="questions">Questions, separated by commas</label><input className="f" id="questions" name="questions" minLength={2} required placeholder="Date, Status, Owner" /></div>
-          <button className="btn go" disabled={busy}>{busy ? 'Reading' : 'Compare'}</button>
-        </form>
       </>}
     </>
   )

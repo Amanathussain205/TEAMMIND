@@ -11,14 +11,14 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.core.accounts import lead_of
+from app.core.accounts import TEAM_NAMES, lead_of
+from app.core.audit import record
 from app.core.auth import User, find_user
-from app.core.database import (LEAD, AccountRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, InvitationRow,
+from app.core.database import (LEAD, AccountRow, AuditRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, InvitationRow,
                                MessageRow, OrganizationRow, PreferenceRow, RequestRow, SignupRow, UserRow, get_session)
 
 INVITATION_DAYS = 14
 MAX_PEOPLE = 30  # with open invitations
-TEAM_NAMES = {"dev": "Development", "sales": "Sales", "social": "Social Media"}
 
 
 class PeopleError(Exception):
@@ -63,6 +63,10 @@ def _need_other_admin(session: Session, account: AccountRow) -> None:
         raise PeopleError("An organization needs an admin. Make someone else admin first.")
 
 
+def _role(role: str) -> str:
+    return "team lead" if role == LEAD else "a member"
+
+
 def overview(user: User) -> dict:
     """Everyone in the organization. Only an admin sees who is invited."""
     with get_session() as session:
@@ -84,6 +88,7 @@ def rename(user: User, name: str) -> None:
     with get_session() as session:
         _lock(session, user)
         session.get(OrganizationRow, user.space).name = name
+        record(session, user, f"renamed the organization to {name}")
         session.commit()
 
 
@@ -111,6 +116,8 @@ def invite(user: User, email: str, team_id: str, role: str) -> None:
                 raise PeopleError(f"{other} is already invited as the lead of {TEAM_NAMES[team_id]}")
         session.add(InvitationRow(id=secrets.token_urlsafe(24), space=user.space, email=email, team_id=team_id, role=role,
                                   invited_by=user.name, expires_at=now + timedelta(days=INVITATION_DAYS)))
+        # Everyone reads this line, so it does not name the invited address.
+        record(session, user, f"invited someone to {TEAM_NAMES[team_id]} as {_role(role)}")
         session.commit()
 
 
@@ -121,6 +128,7 @@ def cancel_invitation(user: User, invitation_id: str) -> None:
         if row is None or row.space != user.space:
             raise NotFound
         session.delete(row)
+        record(session, user, f"cancelled an invitation to {TEAM_NAMES[row.team_id]}")
         session.commit()
 
 
@@ -133,6 +141,13 @@ def change_person(user: User, user_id: str, team_id: str, role: str, is_admin: b
             _need_other_admin(session, account)
         if role == LEAD:
             _need_free_lead(session, user.space, team_id, besides=user_id)
+        changes = [f"moved {person.name} from {TEAM_NAMES[person.team_id]} to {TEAM_NAMES[team_id]}"] if person.team_id != team_id else []
+        if account.role != role:
+            changes.append(f"made {person.name} {_role(role)}")
+        if account.is_admin != is_admin:
+            changes.append(f"made {person.name} an admin" if is_admin else f"removed {person.name} as admin")
+        for change in changes:
+            record(session, user, change)
         person.team_id, account.role, account.is_admin = team_id, role, is_admin
         session.commit()
     return find_user(user_id)[0]
@@ -142,8 +157,9 @@ def remove_person(user: User, user_id: str) -> None:
     """Delete someone's login, chats and settings. Documents they added stay with the team."""
     with get_session() as session:
         _lock(session, user)
-        account, _ = _person(session, user, user_id)
+        account, person = _person(session, user, user_id)
         _need_other_admin(session, account)
+        record(session, user, f"removed {person.name}")
         _delete_people(session, [account])
         session.commit()
 
@@ -157,6 +173,7 @@ def delete_account(user: User) -> None:
             _delete_organization(session, user.space, everyone)
         else:
             _need_other_admin(session, account)
+            record(session, user, "left and deleted their account")
             _delete_people(session, [account])
         session.commit()
 
@@ -189,6 +206,7 @@ def _delete_organization(session: Session, space: str, everyone: list[AccountRow
         *((table, table.space == space) for table in (GapRow, RequestRow, DecisionRow, DocumentChunkRow, InvitationRow)),
         (InsightRow, InsightRow.content["space"].as_string() == space),
         (OrganizationRow, OrganizationRow.space == space),
+        (AuditRow, AuditRow.space == space),  # PostgreSQL has removed them with the organization, and only then allows it
     ))
 
 

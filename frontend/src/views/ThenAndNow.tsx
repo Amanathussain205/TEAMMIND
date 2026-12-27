@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { get, post } from '../api'
-import { useAction, useLoad, useRoom } from '../context'
+import { ANALYSIS_COST, useAction, useLoad, useRoom } from '../context'
+import { Loading } from '../Loading'
 import { fromProof, Paper } from '../Paper'
 import type { Topic } from '../types'
 
@@ -23,7 +24,8 @@ export function ThenAndNow() {
       {error && <p className="problem" role="alert">{error}</p>}
       {data && !topics && <div className="row start"><button className="btn go" disabled={busy} onClick={() => run(async () => {
         room.sweep(); set({ result: await post<Timeline>('/insights/timeline') })
-      })}>{busy ? 'Reading every document' : 'Find what changed'}</button></div>}
+      })}>{busy ? 'Reading every document' : 'Find what changed'}</button>{room.personal && <span className="mut sm">Counts as {ANALYSIS_COST} of today’s questions</span>}</div>}
+      {!data && !error && <Loading />}
       {topics?.length === 0 && <p className="lead">No changes were found in your documents.</p>}
       {topics && topic && point && <>
         <div className="chips" role="group" aria-label="Topic">

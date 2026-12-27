@@ -6,16 +6,16 @@
 
 from app.core.auth import User, hash_password
 from app.core.config import settings
-from app.core.database import UserRow, get_engine, get_session
+from app.core.database import LEAD, UserRow, get_engine, get_session
 from app.core.migrate import upgrade_database
 
 # Two demo users per team, named after people in the corpus. They start with DEMO_PASSWORD.
 DEMO_USERS = [
-    User(user_id="bilal", name="Bilal Qureshi", team_id="dev"),
+    User(user_id="bilal", name="Bilal Qureshi", team_id="dev", role=LEAD),
     User(user_id="hira", name="Hira Javed", team_id="dev"),
-    User(user_id="ayesha", name="Ayesha Malik", team_id="sales"),
+    User(user_id="ayesha", name="Ayesha Malik", team_id="sales", role=LEAD),
     User(user_id="kamran", name="Kamran Shah", team_id="sales"),
-    User(user_id="zara", name="Zara Ahmed", team_id="social"),
+    User(user_id="zara", name="Zara Ahmed", team_id="social", role=LEAD),
     User(user_id="noor", name="Noor Fatima", team_id="social"),
 ]
 

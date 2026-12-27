@@ -90,7 +90,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
       <header className={team ? 'off' : ''}>
         <p className="brand">TeamMind</p>
         <h1>Every team’s knowledge, sealed behind its own glass</h1>
-        <p>TeamMind answers from your team’s documents and never searches another team’s. {options?.accounts ? 'Create your organization, add your team’s documents and ask.' : 'Step into a room and ask.'}</p>
+        <p>TeamMind answers from your team’s documents and never searches another team’s. <span className="more">{options?.accounts ? 'Create your organization, add your team’s documents and ask.' : 'Step into a room and ask.'}</span></p>
         {problem && !team && <p role="alert">{problem}</p>}
       </header>
       {entry}

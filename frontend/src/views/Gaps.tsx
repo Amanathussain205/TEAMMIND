@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { get, post } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
+import { Loading } from '../Loading'
 import type { Gap } from '../types'
 
 export function Gaps() {
@@ -12,6 +13,7 @@ export function Gaps() {
       <h1>What your documents can’t answer yet</h1>
       <p className="lead">Every question TeamMind couldn’t answer lands here, so the team knows what to write down next.</p>
       {error && <p className="problem" role="alert">{error}</p>}
+      {!gaps && !error && <Loading />}
       {gaps?.length === 0 && <p className="lead">Nothing here yet. Unanswered questions appear on their own.</p>}
       <div className="list">{gaps?.map(gap => <GapCard key={gap.id} gap={gap} teammates={team?.teammates ?? []} onChange={change} />)}</div>
     </>

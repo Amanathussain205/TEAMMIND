@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { change, changePerson, get, post, remove } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
 import { Box } from '../Dialogs'
-import { niceDate, TEAM_IDS, TEAMS } from '../teams'
+import { Loading } from '../Loading'
+import { niceDate, niceTime, TEAM_IDS, TEAMS } from '../teams'
 import { TeamTag } from '../TeamTag'
-import type { People as Everyone, Person, Role, TeamId } from '../types'
+import type { Change, People as Everyone, Person, Role, TeamId } from '../types'
 
 const ROLES: Record<Role, string> = { member: 'Member', lead: 'Team lead' }
 
@@ -16,7 +17,7 @@ export function People() {
   const { data, set, error, reload } = useLoad(() => get<Everyone>('/people'))
   const [changing, setChanging] = useState<Person | null>(null)
   const [naming, setNaming] = useState(false)
-  if (!data) return error ? <p className="problem" role="alert">{error}</p> : null
+  if (!data) return error ? <p className="problem" role="alert">{error}</p> : <><h1>People</h1><Loading /></>
   const admins = data.people.filter(p => p.is_admin).map(p => p.name)
   const missing = TEAM_IDS.filter(id => data.people.some(p => p.team_id === id) && !data.people.some(p => p.team_id === id && p.role === 'lead'))
 
@@ -70,6 +71,7 @@ export function People() {
               onClick={() => run(async () => { await remove(`/people/invitations/${i.id}`); await reload() })}>Cancel</button>
           </li>))}
       </ul>
+      <History key={JSON.stringify(data)} />
       {changing && <ChangePerson person={changing} me={changing.user_id === user.user_id} onSave={place => save(changing, place)} onClose={() => setChanging(null)}
         onRemove={() => room.confirm({
           title: `Remove ${changing.name}?`, text: 'Their login, chats and settings are deleted for good. Documents they added stay with the team.', action: 'Remove',
@@ -81,6 +83,27 @@ export function People() {
         room.become({ ...user, organization: name })
       })} />}
     </>
+  )
+}
+
+/** Who changed what. The server sends a team's own work only to that team. */
+function History() {
+  const { user } = useRoom()
+  const { busy, run } = useAction()
+  const { data: changes, set } = useLoad(() => get<Change[]>('/people/history'))
+  const [end, setEnd] = useState(false)
+  if (!changes) return null
+  return (
+    <section className="history">
+      <h2>Recent changes</h2>
+      <p className="mut">Nobody can edit this list. Lines marked {TEAMS[user.team_id].name} are visible only to your team.</p>
+      <ol>{changes.map(c => (
+        <li key={c.id}><time dateTime={c.at}>{niceTime(c.at)}</time><p dir="auto"><b>{c.who}</b> {c.what}</p>{c.team_only && <TeamTag team={user.team_id} />}</li>))}</ol>
+      {!end && changes.length >= 30 && <button className="link" disabled={busy} onClick={() => run(async () => {
+        const older = await get<Change[]>(`/people/history?before=${changes.at(-1)!.id}`)
+        set([...changes, ...older]); setEnd(older.length < 30)
+      })}>Show older changes</button>}
+    </section>
   )
 }
 

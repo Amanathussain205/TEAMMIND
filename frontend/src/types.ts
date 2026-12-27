@@ -21,6 +21,9 @@ export interface People {
   invitations: { id: string; email: string; team_id: TeamId; role: Role; expires_on: string }[]
 }
 
+/** One line of the change history. */
+export interface Change { id: number; at: string; who: string; what: string; team_only: boolean }
+
 export interface Source {
   number: number
   source: string
@@ -81,7 +84,9 @@ export interface Proof {
 export interface Comparison { subject: string; questions: string[]; documents: number; rows: { item: string; cells: (Proof | null)[] }[] }
 export interface Topic { title: string; note: string; points: (Proof & { when: string })[] }
 export interface Conflict { key: string; topic: string; first: Proof; second: Proof; decided: { decision: 'first' | 'second' | 'both'; by: string } | null }
-export interface DocumentItem { source: string; title: string; date: string; writer: string; superseded: boolean; shared: boolean; uploaded: boolean }
+export interface DocumentItem { source: string; title: string; date: string; writer: string; superseded: boolean; shared: boolean; uploaded: boolean
+  /** This person may change or delete it. */
+  mine: boolean }
 export interface DocumentText { title: string; date: string; writer: string; superseded: boolean; sections: { heading: string; text: string }[] }
 export interface Gap { id: number; question: string; times: number; status: 'open' | 'assigned' | 'dismissed' | 'answered'; assignee: string | null }
 
@@ -94,6 +99,10 @@ export interface TeamRequest {
   status: 'waiting' | 'approved' | 'declined'
   reply: string | null
   decided_by: string | null
+  /** This person may delete it. */
+  deletable: boolean
+  /** Confidential passages the reply may give away. Nothing was sent yet. */
+  warning?: string[]
   /** Only for the asked team. null means the draft is still being written. */
   draft?: { text: string; sources: Source[] } | null
 }

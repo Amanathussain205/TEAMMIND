@@ -73,9 +73,10 @@ class Settings(BaseSettings):
     # starts empty (app/core/accounts.py). The demo company does not exist there: its people are refused
     # and the retriever will not open its documents.
     demo_login: bool = False
-    # Paid questions per day: for one visitor space, for one network address and for the whole site.
+    # Paid questions per day: for one person, one organization, one network address and the whole site.
     # They count for those accounts only.
-    limit_space: int = 25
+    limit_person: int = 25
+    limit_space: int = 60
     limit_address: int = 60
     limit_site: int = 100
 

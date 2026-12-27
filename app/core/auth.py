@@ -13,11 +13,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.core.database import MEMBER, AccountRow, OrganizationRow, UserRow, get_session
+from app.core.database import LEAD, MEMBER, AccountRow, OrganizationRow, UserRow, get_session
 
 ALGORITHM = "HS256"
 # IDs of accounts people created themselves start with this. The website relies on it too.
 ACCOUNT_PREFIX = "acc-"
+# Who leads each team of the demo company. Its people have no account row that could say so.
+DEMO_LEADS = {"bilal", "ayesha", "zara"}
 _hasher = PasswordHash.recommended()
 # Checked when the username is unknown, so both cases take equally long and the response
 # time does not reveal which usernames exist.
@@ -67,7 +69,7 @@ def find_user(user_id: str) -> tuple[User, str] | None:
             return None
         row, account, organization = found
         own = {"space": account.space, "role": account.role, "is_admin": account.is_admin,
-               "organization": organization} if account else {}
+               "organization": organization} if account else {"role": LEAD if row.user_id in DEMO_LEADS else MEMBER}
         return User(user_id=row.user_id, name=row.name, team_id=row.team_id, **own), row.password_hash
 
 

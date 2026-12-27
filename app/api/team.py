@@ -3,24 +3,30 @@
 Rows are filtered by the team in the JWT and by the user's space, so accounts on the public site never see each other.
 """
 
+import logging
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import and_, select
+from sqlalchemy.orm import Session
 
 from app.api.auth import CurrentUser, address_of
 from app.api.chat import paid
+from app.core.audit import record
 from app.core.auth import User
-from app.core.database import AccountRow, DecisionRow, GapRow, PreferenceRow, RequestRow, UserRow, get_session
+from app.core.database import LEAD, AccountRow, DecisionRow, GapRow, PreferenceRow, RequestRow, UserRow, get_session
 from app.core.limits import spend
-from app.ingestion.uploads import InvalidDocument, index_note
+from app.ingestion.private_store import NotYours
+from app.ingestion.uploads import InvalidDocument, prepare_note, store_upload
 from app.profiles.store import load_approved
+from app.rag.chain import TEAM_NAMES
 from app.rag.insights import PRESETS, CompareTable, ConflictCheck, Insight, ThenAndNow, clean_words
-from app.rag.requests import NotAllowedToShare, check_reply, draft_reply
+from app.rag.requests import NotAllowedToShare, check_reply, draft_reply, find_secrets, has_secrets
 from app.retrieval.retriever import refresh_keyword_index
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["team"])
 
 INSIGHT_COST = 5  # reads every document of the team, so it counts as five questions
@@ -131,12 +137,20 @@ def answer_gap(gap_id: int, body: GapAnswer, user: CurrentUser, request: Request
         row = session.get(GapRow, gap_id)
         if row is None or row.space != user.space or row.team_id != user.team_id:
             raise HTTPException(404, "Gap not found")
+        number, question = row.id, row.question
+    try:  # no transaction is open while the document is embedded
+        note = prepare_note(number, question, body.text, user)
         spend(user, address_of(request))
-        try:
-            index_note(row.id, row.question, body.text, user)
-        except InvalidDocument as error:
-            raise HTTPException(422, str(error)) from error
-        refresh_keyword_index()
+        store_upload(note, user)
+    except InvalidDocument as error:
+        raise HTTPException(422, str(error)) from error
+    except NotYours as error:
+        raise HTTPException(403, "A teammate already answered this. Only they or your team lead can change the answer") from error
+    refresh_keyword_index()
+    with get_session() as session:
+        row = session.get(GapRow, gap_id)
+        if row is None:
+            raise HTTPException(404, "Gap not found")
         row.status, row.assignee, row.updated_at = "answered", user.name, datetime.now(timezone.utc)
         session.commit()
         return _gap(row)
@@ -225,6 +239,9 @@ def decide_conflict(body: Decision, user: CurrentUser) -> dict:
             row = DecisionRow(space=user.space, team_id=user.team_id, key=body.key)
             session.add(row)
         row.decision, row.decided_by = body.decision, user.name
+        conflict = next(c for c in result["conflicts"] if c["key"] == body.key)
+        chosen = "both are right" if body.decision == "both" else f"{conflict[body.decision]['value']} is right"
+        record(session, user, f"decided about {conflict['topic']}: {chosen}", team=True)
         session.commit()
     return _with_decisions(result, user)
 
@@ -239,14 +256,23 @@ class NewRequest(Body):
 class RequestDecision(Body):
     approve: bool
     reply: str = Field(default="", max_length=2000)
+    # The lead saw the warning about a possible secret and sends the reply anyway. This is recorded.
+    despite_warning: bool = False
 
 
-def _view(row: RequestRow, team_id: str) -> dict:
+def _may_delete(row: RequestRow, user: User) -> bool:
+    """The person who asked and their team lead at any time; the lead of the asked team once it is decided."""
+    if row.from_team == user.team_id:
+        return user.role == LEAD or row.asked_by_id == user.user_id
+    return user.role == LEAD and row.status != "waiting"
+
+
+def _view(row: RequestRow, user: User) -> dict:
     """The asking team gets the approved reply only: never the draft, its sources, or whether one exists."""
     shown = {"id": row.id, "from_team": row.from_team, "to_team": row.to_team, "asked_by": row.asked_by,
              "question": row.question, "status": row.status, "decided_by": row.decided_by,
-             "reply": row.reply if row.status == "approved" else None}
-    return {**shown, "draft": row.draft} if team_id == row.to_team else shown
+             "reply": row.reply if row.status == "approved" else None, "deletable": _may_delete(row, user)}
+    return {**shown, "draft": row.draft} if user.team_id == row.to_team else shown
 
 
 def _add_draft(request_id: int, question: str, to_team: str, space: str) -> None:
@@ -269,40 +295,92 @@ def list_requests(user: CurrentUser) -> list[dict]:
             RequestRow.space == user.space,
             (RequestRow.to_team == user.team_id) | (RequestRow.from_team == user.team_id))
             .order_by(RequestRow.id.desc()).limit(100))
-        return [_view(r, user.team_id) for r in rows]
+        return [_view(r, user) for r in rows]
 
 
-@router.post("/requests", status_code=201, dependencies=[paid()])
-def ask_team(body: NewRequest, user: CurrentUser, tasks: BackgroundTasks) -> dict:
+@router.post("/requests", status_code=201)
+def ask_team(body: NewRequest, user: CurrentUser, tasks: BackgroundTasks, request: Request) -> dict:
     if body.to_team == user.team_id:
         raise HTTPException(422, "Choose another team")
+    try:  # a question leaves the team too
+        check_reply(body.question, user.team_id, user.space)
+    except NotAllowedToShare as error:
+        raise HTTPException(422, str(error)) from error
+    spend(user, address_of(request))
     with get_session() as session:
         row = RequestRow(space=user.space, from_team=user.team_id, to_team=body.to_team,
-                         asked_by=user.name, question=body.question)
+                         asked_by=user.name, asked_by_id=user.user_id, question=body.question)
         session.add(row)
+        record(session, user, f"asked {TEAM_NAMES[body.to_team]}: {body.question}", team=True)
         session.commit()
         tasks.add_task(_add_draft, row.id, body.question, body.to_team, user.space)
-        return _view(row, user.team_id)
+        return _view(row, user)
+
+
+def _waiting(session: Session, request_id: int, user: User, lock: bool = False) -> RequestRow:
+    """A request that waits for the lead of the asked team. Everyone else is refused."""
+    row = session.scalar(select(RequestRow).where(RequestRow.id == request_id).with_for_update() if lock
+                         else select(RequestRow).where(RequestRow.id == request_id))
+    if row is None or row.space != user.space or row.to_team != user.team_id:
+        raise HTTPException(404, "Request not found")
+    if user.role != LEAD:
+        raise HTTPException(403, "Only your team lead can answer another team")
+    if row.asked_by_id == user.user_id:  # someone who asked, and was then moved to the asked team
+        raise HTTPException(403, "You asked this question yourself, so someone else must answer it")
+    if row.status != "waiting":
+        raise HTTPException(409, "This request already has a decision")
+    return row
 
 
 @router.post("/requests/{request_id}/decide")
-def decide_request(request_id: int, body: RequestDecision, user: CurrentUser) -> dict:
-    """Only the asked team decides, once. The reply is exactly the text that this person approved."""
+def decide_request(request_id: int, body: RequestDecision, user: CurrentUser, request: Request) -> dict:
+    """The lead of the asked team decides, once. The reply is exactly the text that the lead approved.
+
+    If it seems to give away a secret in other words, nothing is sent yet: the answer holds `warning`, the
+    confidential passages, and the lead has to confirm with `despite_warning`.
+    """
     if body.approve and not body.reply:
         raise HTTPException(422, "Write the reply first")
+    with get_session() as session:
+        question = _waiting(session, request_id, user).question
+    secrets: list[str] = []
     if body.approve:
         try:
             check_reply(body.reply, user.team_id, user.space)
         except NotAllowedToShare as error:
             raise HTTPException(422, str(error)) from error
+        if has_secrets(user.team_id, user.space):
+            spend(user, address_of(request))
+            try:
+                secrets = find_secrets(question, body.reply, user.team_id, user.space)
+            except Exception as error:  # an unchecked reply never leaves
+                log.exception("Checking a reply failed")
+                raise HTTPException(503, "The reply could not be checked for secrets, so it was not sent. Please try again") from error
     with get_session() as session:
-        row = session.scalar(select(RequestRow).where(RequestRow.id == request_id).with_for_update())
-        if row is None or row.space != user.space or row.to_team != user.team_id:
-            raise HTTPException(404, "Request not found")
-        if row.status != "waiting":
-            raise HTTPException(409, "This request already has a decision")
+        row = _waiting(session, request_id, user, lock=True)
+        if secrets and not body.despite_warning:
+            return {**_view(row, user), "warning": secrets}
         row.status = "approved" if body.approve else "declined"
         row.reply = body.reply if body.approve else None
         row.decided_by = user.name
+        other = TEAM_NAMES[row.from_team]
+        record(session, user, f"answered {other}: {row.reply}" if body.approve else f"declined the question of {other}: {question}", team=True)
+        if secrets:
+            record(session, user, f"sent this answer to {other} although TeamMind warned that it may give away a secret", team=True)
+        record(session, user, f"answered your question: {row.reply}" if body.approve else f"declined your question: {question}", team=row.from_team)
         session.commit()
-        return _view(row, user.team_id)
+        return _view(row, user)
+
+
+@router.delete("/requests/{request_id}", status_code=204)
+def delete_request(request_id: int, user: CurrentUser) -> None:
+    """Take a question back, or clear an old one. It disappears for both teams; the change history keeps its line."""
+    with get_session() as session:
+        row = session.scalar(select(RequestRow).where(RequestRow.id == request_id).with_for_update())
+        if row is None or row.space != user.space or user.team_id not in (row.from_team, row.to_team):
+            raise HTTPException(404, "Request not found")
+        if not _may_delete(row, user):
+            raise HTTPException(403, "Only the person who asked or a team lead can delete this")
+        record(session, user, f"deleted a question from {TEAM_NAMES[row.from_team]} to {TEAM_NAMES[row.to_team]}", team=True)
+        session.delete(row)
+        session.commit()

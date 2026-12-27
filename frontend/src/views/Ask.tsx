@@ -174,7 +174,7 @@ function Start({ onAsk }: { onAsk: (question: string) => void }) {
       <h1>What do you need, {user.name.split(' ')[0]}?</h1>
       <p className="lead">{documents?.length === 0 ? `Your ${TEAMS[user.team_id].name} room is empty. Add a document, then ask about it.` : personal ? `Answers come only from the documents your ${TEAMS[user.team_id].name} team added.` : `Answers come only from ${TEAMS[user.team_id].name} documents and the shared company overview.`}</p>
       {documents?.length === 0 && <div className="row start"><button className="btn go" onClick={() => go('docs')}>Add your first document</button></div>}
-      <div className="sug">{newest.slice(0, 3).map(d => `What are the main points of ${d.title}?`).map(q => <button key={q} onClick={() => onAsk(q)}>{q}<Icon name="ask" /></button>)}</div>
+      <div className="sug">{newest.slice(0, 3).map(d => d.title.startsWith('Note: ') ? `${d.title.slice(6)}?` : `What are the main points of ${d.title}?`).map(q => <button key={q} onClick={() => onAsk(q)}>{q}<Icon name="ask" /></button>)}</div>
       <div className={waiting.length ? 'below' : 'below alone'}>
       {waiting.length > 0 && <section className="waits">
         <h2>Waiting for your team</h2>

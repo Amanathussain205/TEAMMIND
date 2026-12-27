@@ -1,7 +1,7 @@
 """Daily limits for the public site, so visitors cannot spend the API budget.
 
-Three counters per day: the visitor's space, their network address and the whole site. An
-expensive action counts for more than one question. Normal accounts are not limited.
+Four counters per day: the person, their organization, their network address and the whole site. An
+expensive action counts for more than one question. The demo people on a developer's PC are not limited.
 """
 
 import hashlib
@@ -19,16 +19,25 @@ class LimitReached(Exception):
 
 
 def _add(key: str, cost: int, limit: int, message: str) -> None:
-    """Count `cost` calls, or raise and count nothing. The row is locked while it is checked."""
-    for _ in range(2):  # a second try if another request created today's row at the same moment
+    """Count `cost` calls, or raise and count nothing."""
+    _add_all([(key, limit, message)], cost)
+
+
+def _add_all(counters: list[tuple[str, int, str]], cost: int) -> None:
+    """Count `cost` in every counter, or raise and count nothing at all. Rows are locked while they are checked."""
+    for _ in range(3):  # another try if a request at the same moment created one of today's rows
         with get_session() as session:
-            row = session.get(UsageRow, (date.today(), key), with_for_update=True)
-            if (row.calls if row else 0) + cost > limit:
-                raise LimitReached(message)
-            if row:
-                row.calls += cost
-            else:
-                session.add(UsageRow(day=date.today(), key=key, calls=cost))
+            for key, limit, message in counters:
+                row = session.get(UsageRow, (date.today(), key), with_for_update=True)
+                used = row.calls if row else 0
+                if used + cost > limit:
+                    left = limit - used
+                    raise LimitReached(f"This counts as {cost} questions, but only {left} {'is' if left == 1 else 'are'} left today. "
+                                       "You can still ask single questions." if cost > 1 and left > 0 else message)
+                if row:
+                    row.calls += cost
+                else:
+                    session.add(UsageRow(day=date.today(), key=key, calls=cost))
             try:
                 session.commit()
                 return
@@ -71,6 +80,9 @@ def spend(user: User, address: str, cost: int = 1) -> None:
     if not user.is_visitor:
         return
     tomorrow = "Please come back tomorrow."
-    _add(f"space:{user.space}", cost, settings.limit_space, f"You have used today's questions. {tomorrow}")
-    _add(f"address:{address}", cost, settings.limit_address, f"Your network has used today's questions. {tomorrow}")
-    _add("site", cost, settings.limit_site, f"TeamMind has reached its limit for today. {tomorrow}")
+    _add_all([
+        (f"person:{user.user_id}", settings.limit_person, f"You have used today's questions. {tomorrow}"),
+        (f"space:{user.space}", settings.limit_space, f"Your organization has used today's questions. {tomorrow}"),
+        (f"address:{address}", settings.limit_address, f"Your network has used today's questions. {tomorrow}"),
+        ("site", settings.limit_site, f"TeamMind has reached its limit for today. {tomorrow}"),
+    ], cost)

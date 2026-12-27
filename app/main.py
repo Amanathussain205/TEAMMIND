@@ -13,9 +13,10 @@ from threading import Thread
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, OperationalError
 
 from app.api import accounts, auth, chat, documents, people, team
+from app.core.config import settings
 from app.core.limits import LimitReached
 from app.ingestion.loaders import REPO_ROOT
 from app.retrieval.retriever import warm_up
@@ -41,6 +42,8 @@ app = FastAPI(
     title="TeamMind",
     version="0.3.0",
     description="Team-isolated RAG assistant. Log in, then ask your team's documents.",
+    # The API pages are for developers. On the public site they would only show strangers how the server is built.
+    openapi_url=None if settings.demo_login else "/openapi.json",
 )
 
 # The website runs on the same address as the API, so no other site needs access (no CORS).
@@ -68,6 +71,12 @@ app.include_router(people.router)
 app.include_router(chat.router)
 app.include_router(documents.router)
 app.include_router(team.router)
+
+
+@app.exception_handler(DataError)
+def impossible_value(request: Request, error: DataError) -> JSONResponse:
+    """A value no table can hold, such as an ID with 30 digits or an invisible zero character."""
+    return JSONResponse({"detail": "Please check what you entered."}, status_code=422)
 
 
 @app.exception_handler(OperationalError)

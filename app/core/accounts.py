@@ -17,6 +17,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.audit import record
 from app.core.auth import ACCOUNT_PREFIX, User, find_user, hash_password, new_space
 from app.core.config import settings
 from app.core.database import (LEAD, MEMBER, AccountRow, InvitationRow, OrganizationRow, SignupRow, UserRow, as_utc,
@@ -27,6 +28,7 @@ from app.core.mail import send_mail
 
 CODE_MINUTES = 10
 MAX_TRIES = 5
+TEAM_NAMES = {"dev": "Development", "sales": "Sales", "social": "Social Media"}
 WRONG_CODE = "That code is wrong or has expired"
 NO_INVITATION = "This invitation no longer works. Please ask your admin for a new one."
 
@@ -135,7 +137,7 @@ def create_organization(person: NewPerson, name: str, team_id: str, address: str
     with get_session() as session:
         space = new_space()
         session.add(OrganizationRow(space=space, name=name))
-        return _create(session, person, space, team_id, LEAD, is_admin=True)
+        return _create(session, person, space, team_id, LEAD, is_admin=True, action=f"created the organization {name}")
 
 
 def join_organization(person: NewPerson, invitation_id: str, address: str) -> User:
@@ -153,7 +155,7 @@ def join_organization(person: NewPerson, invitation_id: str, address: str) -> Us
         if role == LEAD and lead_of(session, space, team_id):
             role = MEMBER  # the team got its lead in the meantime
         session.delete(invitation)
-        return _create(session, person, space, team_id, role, is_admin=False)
+        return _create(session, person, space, team_id, role, is_admin=False, action=f"joined {TEAM_NAMES[team_id]}")
 
 
 def lead_of(session: Session, space: str, team_id: str) -> UserRow | None:
@@ -161,7 +163,7 @@ def lead_of(session: Session, space: str, team_id: str) -> UserRow | None:
                           .where(AccountRow.space == space, AccountRow.role == LEAD, UserRow.team_id == team_id))
 
 
-def _create(session: Session, person: NewPerson, space: str, team_id: str, role: str, is_admin: bool) -> User:
+def _create(session: Session, person: NewPerson, space: str, team_id: str, role: str, is_admin: bool, action: str) -> User:
     user_id = ACCOUNT_PREFIX + secrets.token_hex(8)
     if person.google_sub:  # no password was chosen, so store the hash of a random one that nobody knows
         password_hash = hash_password(secrets.token_urlsafe(32))
@@ -176,6 +178,7 @@ def _create(session: Session, person: NewPerson, space: str, team_id: str, role:
         session.flush()  # the account row points to the user and the organization
         session.add(AccountRow(user_id=user_id, email=person.email, google_sub=person.google_sub, space=space, role=role,
                                is_admin=is_admin))
+        record(session, User(user_id=user_id, name=person.name, team_id=team_id, space=space), action)
         session.commit()
     except IntegrityError as error:
         session.rollback()

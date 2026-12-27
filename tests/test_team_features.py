@@ -214,6 +214,7 @@ def test_draft_is_checked_before_a_person_sees_it(monkeypatch, answer, drafted):
 
 def test_request_goes_through_the_glass_once(monkeypatch):
     monkeypatch.setattr(team_api, "draft_reply", lambda q, team, space: {"text": "8 branches", "sources": [{"document_title": "Clients"}]})
+    monkeypatch.setattr(team_api, "find_secrets", lambda *a: [])
     dev, sales, social = headers("bilal"), headers("ayesha"), headers("zara")
     sent = client.post("/requests", json={"to_team": "sales", "question": "How many branches?"}, headers=dev).json()
     path = f"/requests/{sent['id']}/decide"
@@ -282,9 +283,9 @@ def test_answering_a_gap_adds_a_document_for_this_team_only():
     assert client.post(f"/gaps/{gap}/answer", json=body, headers=headers("bilal")).status_code == 404
     done = client.post(f"/gaps/{gap}/answer", json=body, headers=headers("ayesha")).json()
     assert (done["status"], done["assignee"]) == ("answered", "Ayesha Malik")
-    note = next(d for d in team_documents("sales") if d.title.startswith("Team note"))
+    note = next(d for d in team_documents("sales") if d.title.startswith("Note: "))
     assert note.sections == {"Who approves a 20% discount?": body["text"]} and note.writer == "Ayesha Malik"
-    assert not any("Team note" in d.title for d in team_documents("dev"))
+    assert not any("Note: " in d.title for d in team_documents("dev"))
 
 
 def test_gap_answer_is_refused_for_strangers_and_when_too_short(monkeypatch):

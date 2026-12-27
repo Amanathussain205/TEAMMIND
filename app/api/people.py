@@ -1,6 +1,7 @@
 """The People page of the public site: who is in the organization, and in which team.
 
     GET    /people                    everyone; open invitations only for an admin
+    GET    /people/history            who changed what: people for everyone, a team's work for that team
     PATCH  /people/organization       a new name for the organization        (admin)
     POST   /people/invitations        invite an email address to a team      (admin)
     DELETE /people/invitations/{id}   cancel an invitation                   (admin)
@@ -20,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.accounts import Body, Email, Name, Team, demo_only
 from app.api.auth import CurrentUser, TokenResponse
-from app.core import people
+from app.core import audit, people
 from app.core.auth import create_access_token
 
 router = APIRouter(tags=["people"], dependencies=[Depends(demo_only)])
@@ -58,6 +59,11 @@ def rules() -> Iterator[None]:
 @router.get("/people")
 def everyone(user: CurrentUser) -> dict:
     return people.overview(user)
+
+
+@router.get("/people/history")
+def history(user: CurrentUser, before: int | None = None) -> list[dict]:
+    return audit.history(user, before)
 
 
 @router.patch("/people/organization", status_code=204)

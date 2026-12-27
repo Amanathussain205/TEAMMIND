@@ -102,7 +102,8 @@ To switch users in `/docs`, click **Authorize → Logout** first. Then `POST /ch
 | Documents | Read, add (Word or PDF) and check for conflicts |
 | Gaps | Questions the documents could not answer; write the answer and it becomes a team document |
 | Search (Ctrl+K) | Jump to any page, document or chat |
-| Requests | Ask another team; a person there approves the exact words |
+| Requests | Ask another team; its team lead approves the exact words, after a check for secrets |
+| People | Invitations, teams and roles, and the change history |
 | Team profile | Your own answer preferences and the team's writing style |
 
 The public site runs on Vercel and Neon (both free). It has accounts only: each starts with its own empty organization and its own uploads, and the demo company is not there at all. Steps: [docs/DEPLOY.md](docs/DEPLOY.md).
@@ -118,7 +119,7 @@ The public site runs on Vercel and Neon (both free). It has accounts only: each 
 | `app/rag` | RAG chain with sources and fallback, follow-ups, exact passages, insights (compare, timeline, conflicts), team requests, voice, Word export |
 | `app/profiles` | Profile Builder: profile form and storage, extraction with a quote check, approval of the reviewed text, and the style section it adds to the prompt |
 | `app/agents` | LangGraph team agent, supervisor, tools (Phases 3-4) |
-| `app/security` | Sanitizer, LLM guard, output validator (Phase 4) |
+| `app/security` | `instructions.py` leaves orders to the AI out of added documents; LLM guard and output validator follow (Phase 4) |
 | `baselines` | Two systems to compare with: `generic.py` (no documents) and `instructed_rag.py` (all teams' documents in one collection plus a hand-written instruction), frozen at v0.2 |
 | `eval` | `run_eval.py` (runner), `judge.py` (LLM judge: correctness, faithfulness, style), `compare_profiles.py` (answers with and without team profiles); `datasets/dev` (visible dev set), `datasets/test` (hidden test set), `datasets/tricks` (injection documents, never ingested); `results` |
 | `data` | `company_description.md` (source of truth), `corpus/` (38 DOCX: `shared`, `dev`, `sales`, `social` + `manifest.csv`), `seed/` CSVs |

@@ -45,6 +45,9 @@ export const useRoom = () => useContext(RoomContext)!
 export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'
 
+/** How many of the day's questions an analysis counts as (INSIGHT_COST on the server). */
+export const ANALYSIS_COST = 5
+
 /** Loads something once when a page opens. `set` changes it afterwards. */
 export function useLoad<T>(load: () => Promise<T>) {
   const [data, set] = useState<T | null>(null)

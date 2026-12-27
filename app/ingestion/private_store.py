@@ -1,8 +1,11 @@
-"""Documents of accounts on the public site, kept in PostgreSQL instead of Chroma.
+"""Documents of organizations on the public site, kept in PostgreSQL instead of Chroma.
 
-Every account has its own space, which starts empty and holds only what its owner adds. The rows are in
-the database because the free host wipes its disk at every stop. One space is small (see the limits
+Every organization has its own space, which starts empty and holds only what its people add. The rows are in
+the database because the free host wipes its disk at every stop. One team's part is small (see the limits
 below), so all its vectors are compared directly; no vector database is needed for that.
+
+Everyone in a team reads its documents. Only the person who added one, or the team lead, may replace it,
+delete it or change its date. The rule is checked here, in the same transaction as the change.
 
 Only app/retrieval/retriever.py reads from here, so there is still one way to a team's documents.
 """
@@ -14,10 +17,12 @@ from langchain_core.documents import Document
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.core.database import DocumentChunkRow, InsightRow, get_session
+from app.core.audit import record
+from app.core.auth import User
+from app.core.database import LEAD, DocumentChunkRow, InsightRow, OrganizationRow, get_session
 
 # Compare, Then and now and Conflicts read every document of a team at once, so the total is limited too.
-MAX_DOCUMENTS = 20  # per account, over all its teams
+MAX_DOCUMENTS = 20  # per team
 MAX_TEAM_CHARS = 200_000
 
 
@@ -30,6 +35,29 @@ class StorageFull(Exception):
     """The message is safe to show to the user."""
 
 
+class NotYours(Exception):
+    """Someone else added this document, and the user does not lead the team."""
+
+
+def may_change(user: User, added_by: str | None) -> bool:
+    return user.role == LEAD or (added_by is not None and added_by == user.user_id)
+
+
+def owners(user: User) -> dict[str, str | None]:
+    """Who added each document of the user's team."""
+    with get_session() as session:
+        return dict(session.execute(select(DocumentChunkRow.source, DocumentChunkRow.added_by)
+                                    .where(*_of(user.space, user.team_id)).distinct()).all())
+
+
+def _title(session: Session, user: User, source: str) -> str | None:
+    """The title of a document the user may change, or None if their team has no such document."""
+    row = session.scalar(select(DocumentChunkRow).where(*_of(user.space, user.team_id), DocumentChunkRow.source == source).limit(1))
+    if row is not None and not may_change(user, row.added_by):
+        raise NotYours("Only the person who added this document or the team lead can change it")
+    return row and row.details["document_title"]
+
+
 def _of(space: str, team_id: str):
     return DocumentChunkRow.space == space, DocumentChunkRow.team_id == team_id
 
@@ -40,30 +68,42 @@ def _forget_analyses(session: Session, space: str, team_id: str) -> None:
                     .execution_options(synchronize_session=False))
 
 
-def save_document(chunks: list[Document], vectors: list[list[float]], space: str, team_id: str) -> bool:
+def _check_room(session: Session, user: User, source: str, chars: int) -> None:
+    """The new document must fit next to the team's others. The version it replaces does not count."""
+    mine = _of(user.space, user.team_id)
+    others = session.scalar(select(func.count(DocumentChunkRow.source.distinct())).where(*mine, DocumentChunkRow.source != source))
+    if others >= MAX_DOCUMENTS:
+        raise StorageFull(f"A team can keep {MAX_DOCUMENTS} documents. Delete one first")
+    used = session.scalar(select(func.sum(func.length(DocumentChunkRow.text))).where(*mine, DocumentChunkRow.source != source)) or 0
+    if used + chars > MAX_TEAM_CHARS:
+        raise StorageFull("Your team's documents are full. Delete one first")
+
+
+def check_new(user: User, source: str, chars: int) -> None:
+    """Would `save_document` accept this? Asked before anything is paid for."""
+    with get_session() as session:
+        _title(session, user, source)
+        _check_room(session, user, source, chars)
+
+
+def save_document(chunks: list[Document], vectors: list[list[float]], user: User) -> bool:
     """Store one document, replacing the version with the same name. Returns True if there was one."""
     sources = {chunk.metadata["source"] for chunk in chunks}
-    if space == "main" or len(sources) != 1 or any(c.metadata["collection"] != team_id for c in chunks):
+    if not user.is_visitor or len(sources) != 1 or any(c.metadata["collection"] != user.team_id for c in chunks):
         raise ValueError("Expected the chunks of one document for one team in a private space")
     source = sources.pop()
     with get_session() as session:
-        stored = session.execute(select(DocumentChunkRow.team_id, DocumentChunkRow.source)
-                                 .where(DocumentChunkRow.space == space).distinct())
-        others = {tuple(row) for row in stored} - {(team_id, source)}
-        if len(others) >= MAX_DOCUMENTS:
-            raise StorageFull(f"You can keep {MAX_DOCUMENTS} documents. Delete one first")
-        used = session.scalar(select(func.sum(func.length(DocumentChunkRow.text)))
-                              .where(*_of(space, team_id), DocumentChunkRow.source != source)) or 0
-        if used + sum(len(c.page_content) for c in chunks) > MAX_TEAM_CHARS:
-            raise StorageFull("This team's documents are full. Delete one first")
-        replaced = session.execute(delete(DocumentChunkRow).where(
-            *_of(space, team_id), DocumentChunkRow.source == source)).rowcount > 0
+        session.get(OrganizationRow, user.space, with_for_update=True)  # one change at a time, so the limits hold
+        replaced = _title(session, user, source) is not None
+        _check_room(session, user, source, sum(len(c.page_content) for c in chunks))
         if replaced:
-            _forget_analyses(session, space, team_id)
+            session.execute(delete(DocumentChunkRow).where(*_of(user.space, user.team_id), DocumentChunkRow.source == source))
+            _forget_analyses(session, user.space, user.team_id)
         session.add_all(DocumentChunkRow(
-            space=space, team_id=team_id, source=source, chunk_id=chunk.id, text=chunk.page_content,
-            details=chunk.metadata, embedding=np.asarray(vector, dtype=np.float32).tobytes())
+            space=user.space, team_id=user.team_id, source=source, added_by=user.user_id, chunk_id=chunk.id,
+            text=chunk.page_content, details=chunk.metadata, embedding=np.asarray(vector, dtype=np.float32).tobytes())
             for chunk, vector in zip(chunks, vectors, strict=True))
+        record(session, user, f"{'replaced' if replaced else 'added'} the document {chunks[0].metadata['document_title']}", team=True)
         session.commit()  # old and new version change together, or not at all
     return replaced
 
@@ -78,22 +118,27 @@ def load_chunks(space: str, team_id: str) -> tuple[list[Document], np.ndarray]:
     return chunks, np.stack(vectors) if vectors else np.empty((0, 0), dtype=np.float32)
 
 
-def delete_document(space: str, team_id: str, source: str) -> bool:
+def delete_document(user: User, source: str) -> bool:
     """Remove one document for good, with the analyses that quote it. False if this team has no such document."""
     with get_session() as session:
-        found = session.execute(delete(DocumentChunkRow).where(
-            *_of(space, team_id), DocumentChunkRow.source == source)).rowcount > 0
-        if found:
-            _forget_analyses(session, space, team_id)
+        title = _title(session, user, source)
+        if title is None:
+            return False
+        session.execute(delete(DocumentChunkRow).where(*_of(user.space, user.team_id), DocumentChunkRow.source == source))
+        _forget_analyses(session, user.space, user.team_id)
+        record(session, user, f"deleted the document {title}", team=True)
         session.commit()
-    return found
+    return True
 
 
-def set_document_age(space: str, team_id: str, source: str, day: date, old: bool) -> bool:
+def set_document_age(user: User, source: str, day: date, old: bool) -> bool:
     """Change a document's date and whether a newer one replaced it. False if this team has no such document."""
     with get_session() as session:
-        rows = session.scalars(select(DocumentChunkRow).where(*_of(space, team_id), DocumentChunkRow.source == source)).all()
-        for row in rows:  # a new dict, because a change inside the old one is not noticed
-            row.details = {**row.details, **age(day, old)}
+        title = _title(session, user, source)
+        if title is None:
+            return False
+        for row in session.scalars(select(DocumentChunkRow).where(*_of(user.space, user.team_id), DocumentChunkRow.source == source)):
+            row.details = {**row.details, **age(day, old)}  # a new dict, because a change inside the old one is not noticed
+        record(session, user, f"set the date of {title} to {day.isoformat()}{', an old version' if old else ''}", team=True)
         session.commit()
-    return bool(rows)
+    return True

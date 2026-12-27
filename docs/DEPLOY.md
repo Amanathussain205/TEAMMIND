@@ -80,7 +80,8 @@ an alert. If it only alerts, use prepaid credit with automatic recharge switched
 Leave everything else out: the defaults are right (100 paid questions a day for the whole site, 25 per
 visitor, 60 per network). Without LangSmith settings, visitors' questions are not sent to LangSmith.
 
-`LIMIT_SITE` protects the budget. A visitor can get around the other two by opening new sessions.
+`LIMIT_SITE` protects the budget. The others, per person (25), per organization (60) and per network (60),
+only stop one visitor from using it all.
 
 ### 6. Email codes (Gmail)
 
@@ -109,7 +110,7 @@ Use a separate Gmail account for the site, because visitors see its address.
 
 1. A new account must be empty: no documents, chats or suggestions. Add a file, ask about it, delete it.
 2. On **People**, invite a second Google account to Sales. Log in with it in a private window and join. Each side must
-   see only its own team's documents. Send a question from Sales, and approve the answer in Development.
+   see only its own team's documents. Send a question from Sales, and approve the answer as the lead of Development.
 3. Open the link in a second browser with another account: the first one's documents and chats must not be there.
 4. Ask by voice from a phone.
 5. Leave the site alone for 10 minutes, open it again and note how long it takes to wake up.

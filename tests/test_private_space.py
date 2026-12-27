@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from app.core.auth import user_from_token
 from app.core.config import reference_date, settings, workplace
-from app.core.database import Base, DecisionRow, GapRow, get_session
+from app.core.database import Base, DecisionRow, GapRow, RequestRow, get_session
 from app.ingestion import private_store
 from app.profiles.store import load_approved
 from app.rag import chain
@@ -216,6 +216,7 @@ def test_deleting_an_account_removes_everything_of_it_and_nothing_else(no_confli
     other = visitor("ayesha", current=other)
     fill(other)
     assert client.delete("/auth/account", headers=who).status_code == 204
+    one["audit_log"] += 1  # the other account also moved once
     assert {name: count - before[name] for name, count in stored().items()} == one  # the other account is complete
     assert client.get("/auth/me", headers=who).status_code == 401
     assert titles(other) == ["Plan"]
@@ -235,9 +236,9 @@ def test_storage_limits(monkeypatch):
     who = visitor("ayesha")
     monkeypatch.setattr(private_store, "MAX_DOCUMENTS", 1)
     assert add(who).status_code == 201
-    assert add(visitor("bilal", current=who), "Second.docx").status_code == 422  # counted over all teams
-    who = visitor("ayesha", current=None)
-    assert add(who).status_code == 201 and add(who).status_code == 201  # replacing is always possible
+    assert add(who, "Second.docx").status_code == 422
+    assert add(who).status_code == 201  # replacing is always possible
+    assert add(visitor("bilal", current=who), "Second.docx").status_code == 201  # every team has its own room
     monkeypatch.setattr(private_store, "MAX_TEAM_CHARS", 10)
     assert add(visitor("ayesha")).status_code == 422
 
@@ -246,7 +247,7 @@ def test_uploads_count_and_large_files_are_refused(monkeypatch):
     who = visitor("ayesha")
     big = client.post("/documents/upload", files={"file": ("a.pdf", b"x" * (4 * 1024 * 1024 + 1))}, headers=who)
     assert big.status_code == 413
-    monkeypatch.setattr(settings, "limit_space", 1)
+    monkeypatch.setattr(settings, "limit_person", 1)
     assert [add(who).status_code for _ in range(2)] == [201, 429]
 
 
@@ -261,12 +262,23 @@ def test_gap_answer_becomes_an_own_document():
     assert len(titles(who)) == 1
 
 
-def test_a_confidential_passage_does_not_leave_the_own_team():
+def test_a_refused_file_costs_nothing(monkeypatch):
+    who = visitor("ayesha")
+    monkeypatch.setattr(settings, "limit_person", 1)
+    broken = client.post("/documents/upload", files={"file": ("a.docx", b"no zip")}, headers=who)
+    assert (broken.status_code, add(who).status_code, add(who).status_code) == (422, 201, 429)
+
+
+def test_a_confidential_passage_does_not_leave_the_own_team(monkeypatch):
+    monkeypatch.setattr("app.api.team.find_secrets", lambda *a: [])
     dev = visitor("bilal")
     sales = visitor("ayesha", current=dev)
     add(sales)
     dev = visitor("bilal", current=sales)
     sent = client.post("/requests", json={"to_team": "sales", "question": "What is the rent?"}, headers=dev).json()
+    with get_session() as session:  # as if a teammate had asked: nobody answers their own question
+        session.get(RequestRow, sent["id"]).asked_by_id = "acc-someone"
+        session.commit()
     sales = visitor("ayesha", current=dev)
     path = f"/requests/{sent['id']}/decide"
     leak = {"approve": True, "reply": "The bakery rent is 900 euros a month until June."}

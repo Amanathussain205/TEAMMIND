@@ -12,5 +12,8 @@ export const others = (team: TeamId) => TEAM_IDS.filter(id => id !== team)
 /** Lets TypeScript accept CSS variables such as --c in a style. */
 export const vars = (values: Record<`--${string}`, string>) => values as CSSProperties
 
+export const niceTime = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+
 export const niceDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })

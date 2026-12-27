@@ -112,6 +112,8 @@ class DocumentChunkRow(Base):
     space: Mapped[str] = mapped_column(ForeignKey("organizations.space", ondelete="CASCADE"), index=True)
     team_id: Mapped[str] = mapped_column(String(20))
     source: Mapped[str] = mapped_column(String(300))
+    # Who added the document. Empty when that person has left; then only the team lead may change it.
+    added_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
     chunk_id: Mapped[str] = mapped_column(String(340))
     text: Mapped[str] = mapped_column(Text)
     details: Mapped[dict] = mapped_column(Json)  # the chunk's metadata
@@ -204,6 +206,7 @@ class RequestRow(Base):
     from_team: Mapped[str] = mapped_column(String(20))
     to_team: Mapped[str] = mapped_column(String(20))
     asked_by: Mapped[str] = mapped_column(String(100))
+    asked_by_id: Mapped[str | None] = mapped_column(String(50))  # two people can have the same name
     question: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="waiting")  # waiting, approved, declined
     draft: Mapped[dict | None] = mapped_column(Json)  # for the answering team only
@@ -224,6 +227,20 @@ class DecisionRow(Base):
     key: Mapped[str] = mapped_column(String(64))
     decision: Mapped[str] = mapped_column(String(20))  # first, second, both
     decided_by: Mapped[str] = mapped_column(String(100))
+
+
+class AuditRow(Base):
+    """One line of the change history: who did what, and when. In PostgreSQL a trigger refuses to change or
+    delete a line while its organization exists (migration 0004), so not even a bug in this app can rewrite it."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space: Mapped[str] = mapped_column(ForeignKey("organizations.space", ondelete="CASCADE"), index=True)
+    team_id: Mapped[str | None] = mapped_column(String(20))  # None: everyone in the organization may read it
+    actor: Mapped[str] = mapped_column(String(100))
+    action: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = _now()
 
 
 class InsightRow(Base):

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { change, get, post, remove } from '../api'
-import { useAction, useLoad, useRoom } from '../context'
+import { ANALYSIS_COST, useAction, useLoad, useRoom } from '../context'
 import { DocumentAge } from '../Dialogs'
+import { Loading } from '../Loading'
 import { fromProof, Paper } from '../Paper'
 import { niceDate, TEAMS } from '../teams'
 import type { Conflict, DocumentItem } from '../types'
@@ -15,6 +16,7 @@ export function Documents() {
   const { busy, run } = useAction()
   const file = useRef<HTMLInputElement>(null)
   const [adding, setAdding] = useState<File | null>(null) // chosen, and waiting for its date
+  const [leftOut, setLeftOut] = useState('')
   const [dating, setDating] = useState<DocumentItem | null>(null)
   const result = check?.result
   const undecided = result?.conflicts.filter(c => !c.decided) ?? []
@@ -25,7 +27,8 @@ export function Documents() {
     form.append('file', chosen)
     if (date) form.append('document_date', date)
     form.append('old', String(old))
-    const added = await post<{ document_title: string; replaced: boolean }>('/documents/upload', form)
+    const added = await post<{ document_title: string; replaced: boolean; left_out: number }>('/documents/upload', form)
+    if (added.left_out) setLeftOut(`${added.document_title} contained ${added.left_out === 1 ? 'a sentence' : `${added.left_out} sentences`} that gave orders to an AI. TeamMind left ${added.left_out === 1 ? 'it' : 'them'} out, so nobody can steer your answers that way. Open the document to see where.`)
     room.toast(`${added.document_title} ${added.replaced ? 'was updated' : 'was added'}. ${old ? 'Then and now can read it' : 'You can ask about it now'}`)
     await reload()
     setCheck(await get<{ result: Check | null }>('/insights/conflicts'))
@@ -67,9 +70,12 @@ export function Documents() {
       {error && <p className="problem" role="alert">{error}</p>}
       <div className="row start">
         {check && !result && <button className="btn go" disabled={busy} onClick={() => run(async () => { room.sweep(); setCheck({ result: await post<Check>('/insights/conflicts') }) })}>{busy ? 'Reading every document' : 'Check for conflicts'}</button>}
+        {room.personal && check && !result && <span className="mut sm">Counts as {ANALYSIS_COST} of today’s questions</span>}
         {add}
       </div>
+      {leftOut && <p className="problem" role="alert">{leftOut}</p>}
       {room.personal && <Privacy />}
+      {!documents && !error && <Loading />}
       {result?.conflicts.map(c => (
         <section className="pane clash" key={c.key}>
           <h2>{c.topic}: {c.first.value} or {c.second.value}?</h2>
@@ -87,7 +93,7 @@ export function Documents() {
         <li key={d.source}>
           <div><button className="title" onClick={() => room.read({ source: d.source })}>{d.title}</button><p>{d.writer}, {niceDate(d.date)}</p></div>
           <span className={`st ${disputed.has(d.title) ? 'w' : d.superseded ? 'o' : ''}`}>{disputed.has(d.title) ? 'Needs a decision' : d.superseded ? 'Old version' : d.shared ? 'Shared' : d.uploaded ? 'Added by your team' : 'Current'}</span>
-          {room.personal && <>
+          {d.mine && <>
             <button className="link" disabled={busy} aria-label={`Change the date of ${d.title}`} onClick={() => setDating(d)}>Date</button>
             <button className="link" disabled={busy} aria-label={`Delete ${d.title}`} onClick={() => room.confirm({
               title: `Delete ${d.title}?`, text: 'It is deleted for good. To use it again, you must add the file again.', action: 'Delete document', onYes: () => forget(d),
@@ -101,5 +107,5 @@ export function Documents() {
 
 function Privacy() {
   const { user } = useRoom()
-  return <p className="mut sm">Everyone in the {TEAMS[user.team_id].name} team of {user.organization} sees these documents and can change or delete them. The other teams never see them. Their text is sent to OpenAI to answer you. Up to 20 files for the whole organization, 4 MB each.</p>
+  return <p className="mut sm note">Everyone in the {TEAMS[user.team_id].name} team of {user.organization} sees these documents. Only the person who added one, or the team lead, can change or delete it. The other teams never see them. Their text is sent to OpenAI to answer you. Up to 20 files for your team, 4 MB each.</p>
 }
