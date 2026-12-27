@@ -99,7 +99,9 @@ Use a separate Gmail account for the site, because visitors see its address.
    - the site: its real address followed by `/auth/google/callback`, as one line. For example, if the site is
      `https://teammind.vercel.app`, add `https://teammind.vercel.app/auth/google/callback`.
 4. Copy the client ID and secret into the two settings.
-5. Under **Audience** press **Publish app**. Until then only listed test users can sign in.
+5. Under **Branding** fill in the site's address as the home page, the address followed by `/privacy.html` as the privacy
+   policy, and the address without `https://` as an authorized domain. Do not add a logo: Google then has to review the app first.
+6. Under **Audience** press **Publish app**. Until then only listed test users can sign in.
 
 ### 8. Check before sharing the link
 

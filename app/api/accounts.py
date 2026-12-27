@@ -5,6 +5,7 @@
     GET  /auth/google/start     off to Google; it returns to /auth/google/callback
     POST /auth/google           after Google: log in, or say that a team is needed first
     POST /auth/team             move to another team, in the same private space
+    DELETE /auth/account        delete the account and everything in its space
 
 Everything here answers 404 unless DEMO_LOGIN=true (see app/core/accounts.py for the reason).
 """
@@ -17,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.api.auth import CurrentUser, TokenResponse, address_of
 from app.core import google
-from app.core.accounts import AccountError, change_team, finish_signup, google_user, start_signup
+from app.core.accounts import AccountError, change_team, delete_account, finish_signup, google_user, start_signup
 from app.core.auth import create_access_token
 from app.core.config import settings
 from app.core.mail import MailError, mail_connected, mail_ready
@@ -132,3 +133,9 @@ def move(body: NewTeam, user: CurrentUser) -> TokenResponse:
     """The old token stops working, because its team no longer matches the database."""
     moved = change_team(user, body.team_id)
     return TokenResponse(access_token=create_access_token(moved), user=moved)
+
+
+@router.delete("/account", status_code=204)
+def remove_account(user: CurrentUser) -> None:
+    """There is no way back, so the website asks first. The login stops working at once."""
+    delete_account(user)

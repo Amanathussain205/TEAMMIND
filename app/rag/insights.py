@@ -141,7 +141,9 @@ def cache_key(kind: str, team_id: str, documents: list[TeamDocument], **values) 
 def load_saved(key: str, team_id: str) -> dict | None:
     with get_session() as session:
         row = session.get(InsightRow, key)
-        return row.content if row and row.team_id == team_id else None
+        if row is None or row.team_id != team_id:
+            return None
+        return {name: value for name, value in row.content.items() if name != "space"}  # only for deleting, see build()
 
 
 def _save(key: str, team_id: str, content: dict) -> dict:
@@ -157,7 +159,7 @@ class Insight:
     kind = ""
 
     def __init__(self, team_id: str, space: str = MAIN, **values):
-        self.team_id, self.values = team_id, values
+        self.team_id, self.space, self.values = team_id, space, values
         self.documents = self.choose(team_documents(team_id, space=space))
         private = {} if space == MAIN else {"space": space}  # two accounts never share a saved result
         self.key = cache_key(self.kind, team_id, self.documents, **values, **private)
@@ -169,7 +171,10 @@ class Insight:
         return load_saved(self.key, self.team_id)
 
     def build(self) -> dict:
-        return _save(self.key, self.team_id, self.run(_numbered(self.documents)))
+        content = self.run(_numbered(self.documents))
+        # An analysis quotes the documents, so it must be possible to delete it together with them.
+        _save(self.key, self.team_id, content if self.space == MAIN else {**content, "space": self.space})
+        return content
 
     def run(self, documents: dict[str, TeamDocument]) -> dict:
         raise NotImplementedError

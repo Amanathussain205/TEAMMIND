@@ -1,6 +1,7 @@
-import { useRef } from 'react'
-import { get, post, remove } from '../api'
+import { useRef, useState } from 'react'
+import { change, get, post, remove } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
+import { DocumentAge } from '../Dialogs'
 import { fromProof, Paper } from '../Paper'
 import { niceDate } from '../teams'
 import type { Conflict, DocumentItem } from '../types'
@@ -13,17 +14,27 @@ export function Documents() {
   const { data: check, set: setCheck } = useLoad(() => get<{ result: Check | null }>('/insights/conflicts'))
   const { busy, run } = useAction()
   const file = useRef<HTMLInputElement>(null)
+  const [adding, setAdding] = useState<File | null>(null) // chosen, and waiting for its date
+  const [dating, setDating] = useState<DocumentItem | null>(null)
   const result = check?.result
   const undecided = result?.conflicts.filter(c => !c.decided) ?? []
   const disputed = new Set(undecided.flatMap(c => [c.first.document_title, c.second.document_title]))
 
-  const upload = (chosen: File) => run(async () => {
+  const upload = (chosen: File, date?: string, old = false) => run(async () => {
     const form = new FormData()
     form.append('file', chosen)
+    if (date) form.append('document_date', date)
+    form.append('old', String(old))
     const added = await post<{ document_title: string; replaced: boolean }>('/documents/upload', form)
-    room.toast(`${added.document_title} ${added.replaced ? 'was updated' : 'was added'}. You can ask about it now`)
+    room.toast(`${added.document_title} ${added.replaced ? 'was updated' : 'was added'}. ${old ? 'Then and now can read it' : 'You can ask about it now'}`)
     await reload()
     setCheck(await get<{ result: Check | null }>('/insights/conflicts'))
+  })
+  const setAge = (document: DocumentItem, date: string, old: boolean) => run(async () => {
+    await change('/documents', { source: document.source, date, old })
+    await reload()
+    setCheck(await get<{ result: Check | null }>('/insights/conflicts'))
+    room.refreshCounts()
   })
   const forget = (document: DocumentItem) => run(async () => {
     await remove(`/documents?source=${encodeURIComponent(document.source)}`)
@@ -36,15 +47,16 @@ export function Documents() {
     {
     setCheck({ result: await post<Check>('/insights/conflicts/decide', { key, decision }) }); room.refreshCounts() })
 
-  const adding = <>
+  const add = <>
     <button className={`btn ${documents?.length ? '' : 'go'}`} disabled={busy} onClick={() => file.current?.click()}>{busy ? 'One moment' : 'Add a Word or PDF file'}</button>
-    <input ref={file} type="file" accept=".docx,.pdf" hidden onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ''; if (chosen) upload(chosen) }} />
+    <input ref={file} type="file" accept=".docx,.pdf" hidden onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ''; if (chosen) room.personal ? setAdding(chosen) : upload(chosen) }} />
+    {adding && <DocumentAge name={adding.name} action="Add document" onSave={(date, old) => upload(adding, date, old)} onClose={() => setAdding(null)} />}
   </>
   if (documents?.length === 0) return (
     <>
       <h1>Add your first document</h1>
       <p className="lead">This room is empty. TeamMind answers only from the Word and PDF files you add here.</p>
-      <div className="row start">{adding}</div>
+      <div className="row start">{add}</div>
       {room.personal && <Privacy />}
     </>
   )
@@ -55,7 +67,7 @@ export function Documents() {
       {error && <p className="problem" role="alert">{error}</p>}
       <div className="row start">
         {check && !result && <button className="btn go" disabled={busy} onClick={() => run(async () => { room.sweep(); setCheck({ result: await post<Check>('/insights/conflicts') }) })}>{busy ? 'Reading every document' : 'Check for conflicts'}</button>}
-        {adding}
+        {add}
       </div>
       {room.personal && <Privacy />}
       {result?.conflicts.map(c => (
@@ -75,8 +87,14 @@ export function Documents() {
         <li key={d.source}>
           <div><button className="title" onClick={() => room.read({ source: d.source })}>{d.title}</button><p>{d.writer}, {niceDate(d.date)}</p></div>
           <span className={`st ${disputed.has(d.title) ? 'w' : d.superseded ? 'o' : ''}`}>{disputed.has(d.title) ? 'Needs a decision' : d.superseded ? 'Old version' : d.shared ? 'Shared' : d.uploaded ? (room.personal ? 'Added by you' : 'Added by your team') : 'Current'}</span>
-          {room.personal && <button className="link" disabled={busy} aria-label={`Delete ${d.title}`} onClick={() => forget(d)}>Delete</button>}
+          {room.personal && <>
+            <button className="link" disabled={busy} aria-label={`Change the date of ${d.title}`} onClick={() => setDating(d)}>Date</button>
+            <button className="link" disabled={busy} aria-label={`Delete ${d.title}`} onClick={() => room.confirm({
+              title: `Delete ${d.title}?`, text: 'It is deleted for good. To use it again, you must add the file again.', action: 'Delete document', onYes: () => forget(d),
+            })}>Delete</button>
+          </>}
         </li>))}</ul>
+      {dating && <DocumentAge name={dating.title} date={dating.date} old={dating.superseded} action="Save" onSave={(date, old) => setAge(dating, date, old)} onClose={() => setDating(null)} />}
     </>
   )
 }

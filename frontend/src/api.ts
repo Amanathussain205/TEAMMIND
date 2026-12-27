@@ -43,6 +43,7 @@ export const post = async <T>(path: string, body?: unknown): Promise<T> => {
   const response = await send(path, body instanceof FormData ? { method: 'POST', body } : body === undefined ? { method: 'POST' } : asJson(body))
   return response.status === 204 ? (undefined as T) : response.json()
 }
+export const change = async (path: string, body: unknown) => { await send(path, { ...asJson(body), method: 'PATCH' }) }
 export const remove = async (path: string) => { await send(path, { method: 'DELETE' }) }
 
 export async function passwordLogin(username: string, password: string): Promise<User> {

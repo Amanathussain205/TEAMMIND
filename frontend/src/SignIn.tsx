@@ -66,6 +66,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
     </div>
   )
   const entry = options?.accounts && <>
+    <a id="privacy" href="/privacy.html">Privacy</a>
     <div id="entry">
       <button className="btn" onClick={() => open('login')}>Log in</button>
       {canJoin && <button className="btn go" onClick={() => open('join')}>Create account</button>}

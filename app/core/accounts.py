@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import ACCOUNT_PREFIX, User, find_user, hash_password, new_space
 from app.core.config import settings
-from app.core.database import AccountRow, SignupRow, UserRow, get_session
+from app.core.database import (AccountRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, MessageRow,
+                               PreferenceRow, RequestRow, SignupRow, UserRow, get_session)
 from app.core.google import GoogleIdentity
 from app.core.limits import limit_accounts, limit_emails
 from app.core.mail import send_mail
@@ -112,6 +113,33 @@ def change_team(user: User, team_id: str) -> User:
         session.get(UserRow, user.user_id).team_id = team_id
         session.commit()
     return _user(user.user_id)
+
+
+def delete_account(user: User) -> None:
+    """Delete an account and everything in its private space, all at once or not at all.
+
+    Only the daily counters stay. They hold no name, email or text, and are needed to keep the limits.
+    """
+    if not user.is_visitor:
+        raise ValueError("Only self-made accounts can be deleted")
+    with get_session() as session:
+        email = session.scalar(select(AccountRow.email).where(AccountRow.user_id == user.user_id))
+        chats = select(ConversationRow.id).where(ConversationRow.owner == user.owner)
+        for table, which in (
+            (MessageRow, MessageRow.conversation_id.in_(chats)),  # before their chats
+            (ConversationRow, ConversationRow.owner == user.owner),
+            (PreferenceRow, PreferenceRow.owner == user.owner),
+            (GapRow, GapRow.space == user.space),
+            (RequestRow, RequestRow.space == user.space),
+            (DecisionRow, DecisionRow.space == user.space),
+            (InsightRow, InsightRow.content["space"].as_string() == user.space),
+            (DocumentChunkRow, DocumentChunkRow.space == user.space),
+            (SignupRow, SignupRow.email == email),
+            (AccountRow, AccountRow.user_id == user.user_id),
+            (UserRow, UserRow.user_id == user.user_id),
+        ):
+            session.execute(delete(table).where(which).execution_options(synchronize_session=False))
+        session.commit()
 
 
 def google_user(person: GoogleIdentity, team_id: str | None, address: str) -> User | None:

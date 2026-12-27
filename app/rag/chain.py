@@ -122,10 +122,12 @@ def format_date(day: date) -> str:
 
 
 def format_context(docs: list[Document]) -> str:
-    """Number each chunk so the model can cite it; flag illustrative data."""
+    """Number each chunk so the model can cite it; flag illustrative data and date a private document."""
     blocks = []
     for number, doc in enumerate(docs, start=1):
         flag = " (ILLUSTRATIVE)" if doc.metadata.get("illustrative_data") else ""
+        if doc.metadata.get("space", MAIN) != MAIN:  # own documents; the demo company's prompt stays as it was measured
+            flag += f" (document date: {doc.metadata['document_date']})"
         blocks.append(f"[{number}]{flag}\n{doc.page_content}")
     return "\n\n".join(blocks)
 

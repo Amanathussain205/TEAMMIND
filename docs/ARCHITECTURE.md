@@ -245,6 +245,8 @@ send requests to:
 | `POST /auth/signup`, `/auth/signup/verify` | public site only: create an account with an emailed code |
 | `GET /auth/google/start`, `POST /auth/google` | public site only: Continue with Google |
 | `POST /auth/team` | public site only: move your account to another team |
+| `DELETE /auth/account` | public site only: delete your account and everything in its space |
+| `PATCH /documents` | public site only: change a document's date, or mark it as an old version |
 | `GET /auth/me`     | who am I (read from the token)                       |
 | `POST /chat`       | `{"question": "..."}` + token → answer with sources |
 | `POST /documents/upload` | a `.docx` file + token → stored in your team's box |
@@ -384,6 +386,8 @@ tells you your food is coming.
   stored in PostgreSQL. A chat opens only for its owner; everyone else gets "not found".
 - **Public site** ([app/core/accounts.py](../app/core/accounts.py), [app/core/limits.py](../app/core/limits.py)): nobody
   enters without an account. Each account gets a private space with a random ID and a daily number of questions.
+  Every added document has a date and can be marked as an old version: normal answers leave old versions out.
+  Deleting an account removes everything in its space in one step; only the anonymous daily counters stay.
 
 ### A full example
 
@@ -629,7 +633,7 @@ they show whether something broke.
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_baselines.py](../tests/test_baselines.py) | The generic AI gets no documents; the mixed box holds every team but no outdated files; the app never uses the baselines; leaks in the answer are counted apart from leaks in the search (fake AI, so free) |
 | [test_deploy.py](../tests/test_deploy.py) | The demo company is not in the public package or on the website; the online preparation refuses the local database, removes only the demo company and asks first (free) |
-| [test_private_space.py](../tests/test_private_space.py) | A new account starts empty; it finds only its own documents, never another account's, another team's or the demo company's (free) |
+| [test_private_space.py](../tests/test_private_space.py) | A new account starts empty; it finds only its own documents, never another account's, another team's or the demo company's; an old version stays out of answers; deleting an account removes all of it and nothing else (free) |
 
 Tests never touch PostgreSQL: each gets its own small in-memory database.
 The other tests run with reranking switched off ([conftest.py](../tests/conftest.py)), so they make

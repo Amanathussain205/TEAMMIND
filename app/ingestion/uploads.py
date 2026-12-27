@@ -7,6 +7,7 @@ are searched in exactly the same way.
 import re
 import zipfile
 from collections.abc import Iterator
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 
@@ -114,10 +115,12 @@ def index_note(number: int, question: str, text: str, user: User) -> UploadResul
     return index_upload(f"Team note {number} - {topic}.docx", buffer.getvalue(), user)
 
 
-def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
+def index_upload(filename: str, content: bytes, user: User, day: date | None = None, old: bool = False) -> UploadResult:
     """Load, split, embed and store one file for the user's team. The user must come from the JWT.
 
     An account on the public site stores it in its private space, everyone else in the team's collection.
+    `day` is the document's own date; without it, it counts as written today. `old` means that a newer
+    document replaced it, so normal answers leave it out.
     """
     name = safe_filename(filename)
     title = " ".join(Path(name).stem.replace("_", " ").split()) or name
@@ -127,10 +130,9 @@ def index_upload(filename: str, content: bytes, user: User) -> UploadResult:
         "chroma_collection": COLLECTIONS[user.team_id],
         "access": user.team_id,
         "document_title": title,
-        "document_date": reference_date().isoformat(),  # the company's "today", so a new file is the newest
         "writer": user.name,
         "classification": "UPLOADED",
-        "doc_status": "current",
+        **private_store.age(day or reference_date(), old),
         **dict.fromkeys(BOOL_FIELDS, False),
     }
     sections = _load(name, content, row)

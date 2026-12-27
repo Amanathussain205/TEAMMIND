@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { changeTeam, get, remove, session } from './api'
 import { messageOf, RoomContext, type Room, type View } from './context'
+import { Confirm, type Question } from './Dialogs'
 import { Finder } from './Finder'
 import { Icon } from './icons'
 import { Reader, type ReadRequest } from './Reader'
@@ -40,11 +41,11 @@ export function App() {
 
   if (!ready) return null
   if (!who) return <SignIn note={note} onIn={(user, personal) => { setNote(''); setWho({ user, personal }) }} />
-  const leave = () => { session.clear(); setWho(null) }
+  const leave = (message = '') => { session.clear(); setNote(message); setWho(null) }
   return <TeamRoom key={who.user.user_id + who.user.team_id} {...who} onMove={user => setWho({ ...who, user })} onLeave={leave} />
 }
 
-function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: boolean; onMove: (user: User) => void; onLeave: () => void }) {
+function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: boolean; onMove: (user: User) => void; onLeave: (note?: string) => void }) {
   const team = TEAMS[user.team_id]
   const [view, setView] = useState<View>('ask')
   const [chat, setChat] = useState<Chat>(emptyChat)
@@ -56,6 +57,7 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
   const [finding, setFinding] = useState(false)
   const [counts, setCounts] = useState({ gaps: 0, requests: 0, conflicts: 0 })
   const [message, setMessage] = useState('')
+  const [question, setQuestion] = useState<Question | null>(null)
   const beam = useRef<HTMLDivElement>(null)
   const walls = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
@@ -90,15 +92,17 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
     ask: question => { setAsked(question); setView('ask') },
     newChat: () => show(emptyChat),
     openChat: id => { loadChat(id).then(show, error => toast(messageOf(error))) },
-    forgetChat: id => {
-      remove(`/chats/${id}`).then(() => { refreshChats(); setChat(now => now.id === id ? emptyChat : now) }, error => toast(messageOf(error)))
-    },
+    forgetChat: id => setQuestion({
+      title: 'Delete this chat?', text: 'Its questions and answers are deleted for good.', action: 'Delete chat',
+      onYes: () => { remove(`/chats/${id}`).then(() => { refreshChats(); setChat(now => now.id === id ? emptyChat : now) }, error => toast(messageOf(error))) },
+    }),
+    confirm: setQuestion, leave: onLeave,
     sweep: () => replay(beam.current, 'run'),
     // Both walls light up: which other team might know the answer is never revealed.
     hitWalls: () => walls.current?.querySelectorAll<HTMLElement>('.wall').forEach(wall => replay(wall, 'hit')),
     go: next => { setView(next); main.current?.focus({ preventScroll: true }) },
     askTeam: (question, to) => { setCarry({ question, team: to }); setView('requests') },
-  }), [user, personal, toast, refreshCounts, counts, chats, refreshChats, show])
+  }), [user, personal, toast, refreshCounts, counts, chats, refreshChats, show, onLeave])
   useEffect(() => { replay(beam.current, 'run') }, [])
   useEffect(() => { // on a phone the menu scrolls sideways: keep the open page in sight
     if (innerWidth <= 820) document.querySelector('#menu [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
@@ -122,7 +126,7 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
             <div id="me"><b>{user.name}</b>{personal
               ? <select aria-label="Change team" value={user.team_id} onChange={event => changeTeam(event.target.value as TeamId).then(onMove, error => toast(messageOf(error)))}>
                 {TEAM_IDS.map(id => <option key={id} value={id}>{TEAMS[id].name}</option>)}</select>
-              : <span className="mut sm">{team.name} team</span>}<button onClick={onLeave}>Sign out</button></div>
+              : <span className="mut sm">{team.name} team</span>}<button onClick={() => onLeave()}>Sign out</button></div>
           </nav>
           <main id="main" ref={main} tabIndex={-1} className={view === 'ask' ? 'ask' : ''}>
             {view === 'ask' && <Ask key={chatKey} chat={chat} setChat={setChat} asked={asked} onAsked={() => setAsked('')} />}
@@ -140,6 +144,7 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
         ))}
         {finding && <Finder pages={PAGES} chats={chats} onPage={room.go} onChat={room.openChat} onRead={room.read} onAsk={room.ask} onClose={() => setFinding(false)} />}
         {reading && <Reader request={reading} onClose={() => setReading(null)} />}
+        {question && <Confirm question={question} onClose={() => setQuestion(null)} />}
       </div>
       <div id="toast" role="status" className={message ? 'on' : ''}>{message}</div>
     </RoomContext>

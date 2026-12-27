@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { ApiError } from './api'
+import type { Question } from './Dialogs'
 import type { ReadRequest } from './Reader'
 import type { ChatSummary, TeamId, User } from './types'
 
@@ -30,6 +31,10 @@ export interface Room {
   openChat: (id: number) => void
   newChat: () => void
   forgetChat: (id: number) => void
+  /** Asks "are you sure?" before something that cannot be undone. */
+  confirm: (question: Question) => void
+  /** Ends the visit, with a message on the opening page. */
+  leave: (note?: string) => void
 }
 
 export const RoomContext = createContext<Room | null>(null)

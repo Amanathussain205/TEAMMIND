@@ -156,11 +156,14 @@ def test_next_questions_use_only_the_cited_documents_and_are_made_once(model, mo
 def test_no_next_questions_after_a_missing_answer_or_a_failure(model, monkeypatch):
     model(NO_ANSWER, "Pro costs PKR 6,000. [1]")
     who = headers("ayesha")
-    monkeypatch.setattr(chat_api, "next_questions", lambda *a: 1 / 0)
+    tried = []
+    monkeypatch.setattr(chat_api, "next_questions", lambda *a: tried.append(1) or 1 / 0)
     for question in ("Who is the CEO?", "What does Pro cost?"):
         message = events(ask(who, question))[-1]["message_id"]
         response = client.post(f"/messages/{message}/next", headers=who)
         assert (response.status_code, response.json()) == (200, [])
+        client.post(f"/messages/{message}/next", headers=who)
+    assert len(tried) == 1  # asking again never pays for a second AI call
 
 
 # ---- privacy of saved chats ----

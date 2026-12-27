@@ -4,7 +4,7 @@ import { TEAMS } from '../teams'
 import type { Preference, TeamProfile } from '../types'
 
 export function Profile() {
-  const { user, personal } = useRoom()
+  const { user, personal, confirm, leave } = useRoom()
   const { busy, run } = useAction()
   const { data, error } = useLoad(() => get<{ profile: TeamProfile | null }>('/profile'))
   const { data: preferences, set } = useLoad(() => get<Preference[]>('/preferences'))
@@ -30,6 +30,15 @@ export function Profile() {
         <section><h2>Tone</h2><ul>{data.profile.tone.map(p => <li key={p.text}>{p.text}<p className="mut">{p.document}</p></li>)}</ul></section>
         <section><h2>Words this team uses</h2><ul>{data.profile.key_terms.map(t => <li key={t.term}><b>{t.term}</b><p>{t.meaning}</p></li>)}</ul></section>
       </div>}</>}
+      {personal && <section className="account">
+        <h2>Your account</h2>
+        <p className="mut">Deleting it also deletes your documents, chats and settings in every team.</p>
+        <button className="btn" disabled={busy} onClick={() => confirm({
+          title: 'Delete your account?', text: 'Your documents, chats, gaps and settings in all three teams are deleted for good. Nobody can bring them back.',
+          action: 'Delete my account', type: 'delete',
+          onYes: () => { run(async () => { await remove('/auth/account'); leave('Your account and everything in it were deleted.') }) },
+        })}>Delete my account</button>
+      </section>}
     </>
   )
 }

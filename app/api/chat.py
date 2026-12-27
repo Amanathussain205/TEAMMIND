@@ -211,12 +211,19 @@ def give_feedback(message_id: int, feedback: Feedback, user: CurrentUser) -> Non
 
 @router.post("/messages/{message_id}/next")
 def suggest_next(message_id: int, user: CurrentUser) -> list[str]:
-    """Questions to ask next, from the documents this answer used. Made once per answer and then saved,
-    so it needs no limit of its own: every answer was already counted."""
+    """Questions to ask next, from the documents this answer used. Tried once per answer, so it needs
+    no limit of its own: every answer was already counted."""
     with get_session() as session:
-        result = own_message(session, message_id, user).result
-    if not result["answered"] or result.get("next_questions"):
-        return result.get("next_questions", [])
+        own_message(session, message_id, user)
+        # The lock and the mark come before the AI call, so repeated or simultaneous requests cost nothing.
+        message = session.get(MessageRow, message_id, with_for_update=True, populate_existing=True)
+        if message is None:  # deleted a moment ago
+            raise HTTPException(404, "Message not found")
+        result = message.result
+        if not result["answered"] or result.get("next_tried") or result.get("next_questions"):
+            return result.get("next_questions", [])
+        message.result = {**result, "next_tried": True}
+        session.commit()
     used = {s["source"] for s in result["sources"] if s["cited"]}
     documents = [f"{d.title}\n{d.text}" for d in team_documents(user.team_id, space=user.space) if d.source in used]
     if not documents:

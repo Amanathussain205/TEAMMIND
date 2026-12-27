@@ -7,9 +7,11 @@ import re
 
 import pytest
 from langchain_core.language_models import FakeListChatModel
+from sqlalchemy import func, select
 
 from app.core.auth import user_from_token
 from app.core.config import reference_date, settings, workplace
+from app.core.database import Base, DecisionRow, GapRow, get_session
 from app.ingestion import private_store
 from app.profiles.store import load_approved
 from app.rag import chain
@@ -36,8 +38,8 @@ def public_site(tmp_path, monkeypatch):
     clear_caches()
 
 
-def add(who, name="Plan.docx", blocks=PLAN):
-    return client.post("/documents/upload", files={"file": (name, make_docx(*blocks))}, headers=who)
+def add(who, name="Plan.docx", blocks=PLAN, **form):
+    return client.post("/documents/upload", files={"file": (name, make_docx(*blocks))}, data=form, headers=who)
 
 
 def titles(who) -> list[str]:
@@ -147,6 +149,86 @@ def test_replace_and_delete():
     assert client.delete("/documents", params={"source": source}, headers=who).status_code == 204
     assert titles(who) == []
     assert get_retriever("sales", space=user_of(who).space).invoke("bakery") == []
+
+
+def test_an_old_version_is_left_out_of_answers_but_stays_readable():
+    who = visitor("ayesha")
+    space = user_of(who).space
+    source = add(who, "Old prices.docx", document_date="2024-05-04", old="true").json()["source"]
+    add(who, "New prices.docx", document_date="2026-02-01")
+    assert [(d["title"], d["date"], d["superseded"]) for d in client.get("/documents", headers=who).json()] == [
+        ("New prices", "2026-02-01", False), ("Old prices", "2024-05-04", True)]
+
+    def found() -> set[str]:
+        return {d.metadata["document_title"] for d in get_retriever("sales", space=space).invoke("bakery")}
+    assert found() == {"New prices"}
+    context = chain.format_context(chain.search("bakery", "sales", space=space))
+    assert "(document date: 2026-02-01)" in context
+
+    change = {"source": source, "date": "2024-06-01", "old": False}
+    assert client.patch("/documents", json=change, headers=visitor("ayesha")).status_code == 404
+    assert client.patch("/documents", json=change, headers=who).status_code == 204
+    assert found() == {"New prices", "Old prices"}
+    assert client.get("/documents/text", params={"source": source}, headers=who).json()["date"] == "2024-06-01"
+
+
+def test_a_future_date_is_refused():
+    who = visitor("ayesha")
+    assert add(who, document_date="2999-01-01").status_code == 422
+    source = add(who).json()["source"]
+    assert client.patch("/documents", json={"source": source, "date": "2999-01-01", "old": False}, headers=who).status_code == 422
+
+
+def fill(who) -> None:
+    """Something of every kind that an account can store."""
+    add(who)
+    events(client.post("/chat/stream", json={"question": "When do we open?"}, headers=who))
+    client.post("/preferences", json={"text": "Use short answers"}, headers=who)
+    client.post("/requests", json={"to_team": "dev", "question": "Is the oven ready?"}, headers=who)
+    user = user_of(who)
+    with get_session() as session:
+        session.add(GapRow(space=user.space, team_id="sales", key="x", question="x"))
+        session.add(DecisionRow(space=user.space, team_id="sales", key="k", decision="both", decided_by="Visitor"))
+        session.commit()
+    ConflictCheck("sales", user.space).build()
+
+
+def stored() -> dict[str, int]:
+    """Rows per table, without the daily counters."""
+    with get_session() as session:
+        return {name: session.scalar(select(func.count()).select_from(table))
+                for name, table in Base.metadata.tables.items() if name != "usage"}
+
+
+@pytest.fixture
+def no_conflicts(monkeypatch):
+    monkeypatch.setattr(ConflictCheck, "run", lambda self, documents: {"conflicts": [], "documents": len(documents)})
+
+
+def test_deleting_an_account_removes_everything_of_it_and_nothing_else(no_conflicts):
+    before = stored()
+    who = visitor("ayesha")
+    fill(who)
+    one = {name: count - before[name] for name, count in stored().items()}
+    assert all(one[name] for name in ("users", "accounts", "conversations", "messages", "preferences", "gaps",
+                                      "team_requests", "conflict_decisions", "insights", "document_chunks"))
+    other = visitor("bilal")
+    other = visitor("ayesha", current=other)
+    fill(other)
+    assert client.delete("/auth/account", headers=who).status_code == 204
+    assert {name: count - before[name] for name, count in stored().items()} == one  # the other account is complete
+    assert client.get("/auth/me", headers=who).status_code == 401
+    assert titles(other) == ["Plan"]
+
+
+def test_deleting_a_document_removes_the_analyses_that_quote_it(no_conflicts):
+    who = visitor("ayesha")
+    source = add(who).json()["source"]
+    check = ConflictCheck("sales", user_of(who).space)
+    check.build()
+    assert check.saved() == {"conflicts": [], "documents": 1}  # the space is never sent to the website
+    client.delete("/documents", params={"source": source}, headers=who)
+    assert check.saved() is None
 
 
 def test_storage_limits(monkeypatch):

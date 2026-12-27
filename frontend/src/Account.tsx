@@ -81,7 +81,7 @@ export function Account({ start, name, room, ways, onIn, onClose }: {
       {step === 'join' && <p className="mut sm" id="rule">At least 10 characters</p>}
     </div>
   )
-  const byEmail = step === 'login' || ways.email
+  const byEmail = ways.email || !ways.google // without a mail account nobody can have a password yet
   const title = { login: 'Welcome back', join: 'Create your account', code: sent ? 'Check your email' : 'Enter your code', team: `Welcome, ${name ?? ''}` }[step]
   const tint = step === 'login' ? '#f6f3ec' : TEAMS[team].c
 
@@ -122,7 +122,7 @@ export function Account({ start, name, room, ways, onIn, onClose }: {
         </div>}
         {step === 'login' && (ways.email || ways.google) && <p className="swap">New here? <button type="button" className="link" onClick={() => go('join')}>Create an account</button></p>}
         {step === 'join' && <p className="swap">Already have an account? <button type="button" className="link" onClick={() => go('login')}>Log in</button></p>}
-        {(step === 'join' || step === 'team') && <p className="mut sm">Your space is private and starts empty. You can change the team later. We use your email only to log you in.</p>}
+        {(step === 'join' || step === 'team') && <p className="mut sm">Your space is private and starts empty. You can change the team later. We use your email only to log you in. <a href="/privacy.html" target="_blank">Privacy</a></p>}
       </form>
     </dialog>
   )

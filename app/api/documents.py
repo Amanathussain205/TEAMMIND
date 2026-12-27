@@ -1,8 +1,13 @@
 """The team's documents: list them, read one, and add a DOCX or PDF to the caller's own team only."""
 
-from fastapi import APIRouter, HTTPException, Request, UploadFile
+from datetime import date, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
+from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from app.api.auth import CurrentUser, address_of
+from app.core.config import reference_date
 from app.core.limits import spend
 from app.ingestion import private_store
 from app.ingestion.uploads import FILE_TYPES, InvalidDocument, UploadResult, index_upload
@@ -12,6 +17,24 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_ONLINE_BYTES = 4 * 1024 * 1024  # Vercel refuses a request above 4.5 MB before it reaches us
+
+
+def _not_in_the_future(day: date) -> date:
+    # One day more, because it can already be tomorrow where the visitor lives.
+    if day > reference_date() + timedelta(days=1):
+        raise ValueError("The date is in the future")
+    return day
+
+
+DocumentDate = Annotated[date, AfterValidator(_not_in_the_future)]
+
+
+class Age(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str
+    date: DocumentDate
+    old: bool
 
 
 @router.get("")
@@ -33,8 +56,12 @@ def read_document(source: str, user: CurrentUser) -> dict:
 
 
 @router.post("/upload", response_model=UploadResult, status_code=201)
-def upload(file: UploadFile, user: CurrentUser, request: Request) -> UploadResult:
-    """Add a DOCX or PDF to your own team's documents. Uploading the same file name again replaces it."""
+def upload(file: UploadFile, user: CurrentUser, request: Request, document_date: Annotated[DocumentDate | None, Form()] = None,
+           old: Annotated[bool, Form()] = False) -> UploadResult:
+    """Add a DOCX or PDF to your own team's documents. Uploading the same file name again replaces it.
+
+    `document_date` is the document's own date (today if missing), `old` marks a version that a newer one replaced.
+    """
     # The team is taken from the verified token; the endpoint has no team field at all.
     filename = file.filename or ""
     if not filename.lower().endswith(FILE_TYPES):
@@ -45,11 +72,18 @@ def upload(file: UploadFile, user: CurrentUser, request: Request) -> UploadResul
         raise HTTPException(413, f"The file is larger than {most // (1024 * 1024)} MB")
     spend(user, address_of(request))
     try:
-        result = index_upload(filename, content, user)
+        result = index_upload(filename, content, user, document_date, old)
     except InvalidDocument as error:
         raise HTTPException(422, str(error)) from error
     refresh_keyword_index()
     return result
+
+
+@router.patch("", status_code=204)
+def change_age(body: Age, user: CurrentUser) -> None:
+    """Correct a document's date, or mark it as an old version. Only in a private space."""
+    if not user.is_visitor or not private_store.set_document_age(user.space, user.team_id, body.source, body.date, body.old):
+        raise HTTPException(404, "Document not found")
 
 
 @router.delete("", status_code=204)
