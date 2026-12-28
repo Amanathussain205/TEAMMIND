@@ -49,7 +49,7 @@ export function People() {
           <div><label htmlFor="role">Role</label><RoleSelect id="role" /></div>
           <button className="btn go" disabled={busy}>Invite</button>
         </form>
-        <p className="mut sm">Use a Gmail or Google Workspace address. Someone who already uses TeamMind must first delete their old account.</p>
+        <p className="mut sm">Any email address works. If it isn’t a Google address, the person logs in with a code by email. Someone who already uses TeamMind must first delete their old account.</p>
         {missing.length > 0 && <p className="problem">{missing.map(id => TEAMS[id].name).join(' and ')} {missing.length === 1 ? 'has' : 'have'} no team lead yet.</p>}
       </>}
       <ul className="pane docs people">

@@ -96,7 +96,7 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
         <h2 id="account-title">{title}</h2>
 
         {step === 'code' && <>
-          {sent ? <p className="mut">We sent a 6-digit code to <b>{email}</b>. It works for 10 minutes. Look in spam too.</p>
+          {sent ? <p className="mut">We sent a 6-digit code to <b>{email}</b>. It works for 10 minutes. Not in your inbox? Look in spam, or search your mail for “TeamMind code”.</p>
             : <p className="mut">No email was sent, because no mail account is connected yet. The code is in the terminal where the server runs.</p>}
           <input className="code" aria-label="6-digit code" value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required readOnly={busy}
             onChange={event => { const next = event.target.value.replace(/\D/g, '').slice(0, 6); setCode(next); if (next.length === 6) check(next) }} />
@@ -142,7 +142,7 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
         {step === 'create' && (person!.invitations.length
           ? <button type="button" className="link" onClick={() => go('invited')}>Back to the invitation</button>
           : <p className="mut sm">{person!.can_be_invited ? <>Waiting for a colleague’s invitation? Ask your admin to invite <b>{person!.email}</b>, then log in again.</>
-            : 'Joining a colleague’s organization works only with a Gmail or Google Workspace address.'}</p>)}
+            : 'Were you invited by a colleague? Log in with a code by email instead of Google, and you will see the invitation.'}</p>)}
         {step === 'invited' && <p className="mut sm">One email address belongs to one organization and one team. Only an admin can change your team later.</p>}
         {step !== 'login' && step !== 'code' && <p className="mut sm">The people in your organization can see your name and email address. <a href="/privacy.html" target="_blank">Privacy</a></p>}
       </form>
