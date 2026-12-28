@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { readLines } from './api'
-import { inline, matches, parse, plainText, splitAt } from './markdown'
+import { direction, inline, matches, parse, plainText, splitAt } from './markdown'
 
 test('citations, bold text and unknown HTML stay plain data', () => {
   expect(inline('Costs **6,000** [1][2] <b>x</b>')).toEqual([
@@ -38,4 +38,11 @@ test('lines split over packets, even inside an Urdu letter, are put together', a
   const lines: string[] = []
   for await (const line of readLines(stream)) lines.push(line)
   expect(lines).toEqual(['{"text":"قیمت"}', '{"a":1}'])
+})
+
+test('the reading direction goes by most of the letters, not by the first one', () => {
+  expect(direction('TEST app ہر منگل کو ریلیز ہوتی ہے۔')).toBe('rtl')
+  expect(direction('آزمائش 14 دن کی ہے')).toBe('rtl')
+  expect(direction('The word آزمائش means a free trial.')).toBe('ltr')
+  expect(direction('14 / 30')).toBe('ltr')
 })

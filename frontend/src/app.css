@@ -138,7 +138,7 @@ main.ask .home h1 { font-size: clamp(32px, 4.3vw, 64px); letter-spacing: -.035em
 .next button:hover { text-decoration: underline; text-underline-offset: 4px } .next button:hover .icon { translate: 4px }
 
 /* whole documents and quick search, over the page */
-.whole { margin-top: 20px; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
+.whole { display: block; margin-top: 20px; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
 dialog { border: 0; padding: 0; background: none; color: inherit; max-width: none; max-height: none }
 dialog::backdrop { background: rgba(6, 6, 9, .72); animation: fade .25s }
 @keyframes fade { from { opacity: 0 } }

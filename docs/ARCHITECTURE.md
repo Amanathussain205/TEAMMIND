@@ -459,7 +459,9 @@ tells you your food is coming.
   cited document that shares the most words with the answer, like a highlighter pen.
 - **Compare, Then and now, Conflicts** ([app/rag/insights.py](../app/rag/insights.py)): here the AI reads all
   of the team's documents, not just three. Every value needs a quote, and code throws the value away if
-  the quote is not really in the document.
+  the quote is not really in the document. A real quote can still be compared with the wrong thing, so changes
+  and conflicts get a second look: another short AI call sees only the quotes and says whether they answer the
+  same question. It is like a colleague who checks a list before it is sent. What is not confirmed is not shown.
 - **Requests** ([app/rag/requests.py](../app/rag/requests.py)): a question passed through the glass. The other
   team's assistant drafts a reply without confidential text, and that team's lead approves the exact words. Before
   they leave, two checks run. Code refuses copied confidential sentences and secret codes. Then the AI compares the
@@ -698,7 +700,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 440 checks in a few minutes. They are the project's safety net: after any change,
+`pytest` runs 444 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 

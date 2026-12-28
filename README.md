@@ -90,7 +90,7 @@ With the virtual environment activated, from the project root:
 | Build draft team profiles (3 AI calls; pages for review in `docs/profiles/`) | `python -m app.profiles.builder` |
 | Approve the reviewed profiles in `data/profiles/` (no AI call; saves them to PostgreSQL) | `python -m app.profiles.approve` |
 | Start the website and API (http://127.0.0.1:8000/) | `uvicorn app.main:app --reload` |
-| Prepare Compare, Then and now, and Conflicts (up to 15 AI calls, once) | `python -m app.rag.insights` |
+| Prepare Compare, Then and now, and Conflicts (up to 21 AI calls, once) | `python -m app.rag.insights` |
 | Work on the website with instant updates (keep the API running) | `cd frontend; npm run dev` |
 | Test the website's text handling | `cd frontend; npm test` |
 | Ask 5 sample questions per team | `python -m app.rag.chain` |

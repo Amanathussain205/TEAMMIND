@@ -10,7 +10,8 @@ delete it or change its date. The rule is checked here, in the same transaction 
 Only app/retrieval reads the text from here, so there is still one way to a team's documents.
 """
 
-from datetime import date
+import re
+from datetime import date, datetime, timezone
 
 import numpy as np
 from langchain_core.documents import Document
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record
 from app.core.auth import User
-from app.core.database import LEAD, DocumentChunkRow, InsightRow, OrganizationRow, TeamProfileRow, get_session
+from app.core.database import LEAD, DocumentChunkRow, GapRow, InsightRow, OrganizationRow, TeamProfileRow, get_session
 
 # Compare, Then and now and Conflicts read every document of a team at once, so the total is limited too.
 MAX_DOCUMENTS = 20  # per team
@@ -140,6 +141,15 @@ def load_chunks(space: str, team_id: str) -> tuple[list[Document], np.ndarray]:
     return chunks, np.stack(vectors) if vectors else np.empty((0, 0), dtype=np.float32)
 
 
+def _reopen_gap(session: Session, user: User, source: str) -> None:
+    """The note that answered a gap (uploads.prepare_note) is deleted, so the documents no longer answer it."""
+    note = re.search(r"/Team note (\d{1,9}) - [^/]*$", source)
+    if note:
+        session.execute(update(GapRow).where(GapRow.id == int(note[1]), GapRow.space == user.space,
+                                             GapRow.team_id == user.team_id, GapRow.status == "answered")
+                        .values(status="open", assignee=None, updated_at=datetime.now(timezone.utc)))
+
+
 def delete_document(user: User, source: str) -> bool:
     """Remove one document for good, with the analyses that quote it. False if this team has no such document."""
     with get_session() as session:
@@ -149,6 +159,7 @@ def delete_document(user: User, source: str) -> bool:
         session.execute(delete(DocumentChunkRow).where(*_of(user.space, user.team_id), DocumentChunkRow.source == source))
         _forget_analyses(session, user.space, user.team_id)
         _forget_quotes(session, user.space, user.team_id, title)
+        _reopen_gap(session, user, source)
         record(session, user, f"deleted the document {title}", team=True)
         _changed(session, user.space)
         session.commit()

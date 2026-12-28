@@ -32,6 +32,7 @@ export function Documents() {
     room.toast(`${added.document_title} ${added.replaced ? 'was updated' : 'was added'}. ${old ? 'Then and now can read it' : 'You can ask about it now'}`)
     await reload()
     setCheck(await get<{ result: Check | null }>('/insights/conflicts'))
+    room.refreshCounts()
   })
   const setAge = (document: DocumentItem, date: string, old: boolean) => run(async () => {
     await change('/documents', { source: document.source, date, old })
@@ -69,7 +70,7 @@ export function Documents() {
       <p className="lead">{result ? 'You decide which one is right. TeamMind records it and never changes a document.' : 'TeamMind compares prices, dates and rules across every document, including the old versions.'}</p>
       {error && <p className="problem" role="alert">{error}</p>}
       <div className="row start">
-        {check && !result && <button className="btn go" disabled={busy} onClick={() => run(async () => { room.sweep(); setCheck({ result: await post<Check>('/insights/conflicts') }) })}>{busy ? 'Reading every document' : 'Check for conflicts'}</button>}
+        {check && !result && <button className="btn go" disabled={busy} onClick={() => run(async () => { room.sweep(); setCheck({ result: await post<Check>('/insights/conflicts') }); room.refreshCounts() })}>{busy ? 'Reading every document' : 'Check for conflicts'}</button>}
         {room.personal && check && !result && <span className="mut sm">Counts as {ANALYSIS_COST} of today’s questions</span>}
         {add}
       </div>

@@ -261,6 +261,12 @@ def test_gap_answer_becomes_an_own_document():
     assert client.post(path, json=body, headers=visitor("ayesha")).status_code == 404
     assert client.post(path, json=body, headers=who).json()["status"] == "answered"
     assert len(titles(who)) == 1
+    assert add(who).status_code == 201
+    note, other = sorted((d["source"] for d in client.get("/documents", headers=who).json()), key=lambda s: "Team note" not in s)
+    client.delete("/documents", params={"source": other}, headers=who)
+    assert client.get("/gaps", headers=who).json()[0]["status"] == "answered"
+    client.delete("/documents", params={"source": note}, headers=who)  # nothing answers it any more
+    assert client.get("/gaps", headers=who).json()[0]["status"] == "open"
 
 
 def test_a_refused_file_costs_nothing(monkeypatch):

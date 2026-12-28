@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { get, post } from '../api'
 import { useAction, useLoad, useRoom } from '../context'
 import { Loading } from '../Loading'
+import { direction } from '../markdown'
 import type { Gap } from '../types'
 
 export function Gaps() {
@@ -37,7 +38,7 @@ function GapCard({ gap, teammates, onChange }: { gap: Gap; teammates: string[]; 
   })
   return (
     <section className="pane item">
-      <h2 dir="auto">{gap.question}</h2>
+      <h2 dir={direction(gap.question)}>{gap.question}</h2>
       <p className="mut">Asked {gap.times === 1 ? 'once' : `${gap.times} times`}</p>
       {writing ? (
         <form className="after" onSubmit={event => { event.preventDefault(); answer(String(new FormData(event.currentTarget).get('text')).trim()) }}>

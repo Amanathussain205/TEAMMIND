@@ -4,6 +4,7 @@ import { useAction, useLoad, useRoom } from '../context'
 import { Box } from '../Dialogs'
 import { Loading } from '../Loading'
 import { fromSource, Paper } from '../Paper'
+import { direction } from '../markdown'
 import { others, TEAMS, vars } from '../teams'
 import type { People, TeamId, TeamRequest } from '../types'
 
@@ -48,7 +49,7 @@ export function Requests({ carry }: { carry: { question: string; team?: TeamId }
       <div className="list">{requests?.map(r => (
         <section className="pane item" key={r.id}>
           <p className="pass"><b style={vars({ '--t': TEAMS[r.from_team].c })}>{TEAMS[r.from_team].name}</b><s /><b style={vars({ '--t': TEAMS[r.to_team].c })}>{TEAMS[r.to_team].name}</b></p>
-          <h2 dir="auto">{r.question}</h2>
+          <h2 dir={direction(r.question)}>{r.question}</h2>
           <p className="mut">Asked by {r.asked_by}</p>
           {r.to_team === user.team_id ? <Incoming request={r} onDone={replace} /> : <Outgoing request={r} />}
           {r.deletable && <button className="link" disabled={busy} aria-label={`Delete the question: ${r.question}`} onClick={() => room.confirm({
@@ -62,7 +63,7 @@ export function Requests({ carry }: { carry: { question: string; team?: TeamId }
 
 function Outgoing({ request: r }: { request: TeamRequest }) {
   const team = TEAMS[r.to_team].name
-  if (r.status === 'approved') return <p className="reply" dir="auto"><b>{r.reply}</b><span className="mut sm">Approved by {r.decided_by}, {team}</span></p>
+  if (r.status === 'approved') return <p className="reply" dir={direction(r.reply ?? '')}><b>{r.reply}</b><span className="mut sm">Approved by {r.decided_by}, {team}</span></p>
   return <p className="mut after">{r.status === 'declined' ? `${team} declined. Nothing was shared.` : `Waiting for ${team}`}</p>
 }
 

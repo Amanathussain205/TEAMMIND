@@ -3,7 +3,7 @@ import { AnswerText } from '../AnswerText'
 import { ApiError, askQuestion, downloadWord, get, post } from '../api'
 import { messageOf, useAction, useLoad, useRoom } from '../context'
 import { Icon } from '../icons'
-import { plainText } from '../markdown'
+import { direction, plainText } from '../markdown'
 import { fromSource, Paper } from '../Paper'
 import { niceDate, others, TEAMS } from '../teams'
 import type { Answer, DocumentItem, Message, Source } from '../types'
@@ -140,7 +140,7 @@ export function ChatList({ current, started, onOpen }: { current: number | null;
       <div className="chats-head"><h2>Your chats</h2>{started && <button onClick={() => { newChat(); onOpen?.() }}>New chat</button>}</div>
       <ul>{chats.map(chat => (
         <li key={chat.id}>
-          <button dir="auto" aria-current={chat.id === current || undefined} onClick={() => { openChat(chat.id); onOpen?.() }}>{chat.title}</button>
+          <button dir={direction(chat.title)} aria-current={chat.id === current || undefined} onClick={() => { openChat(chat.id); onOpen?.() }}>{chat.title}</button>
           <button className="x" aria-label={`Delete chat: ${chat.title}`} onClick={() => forgetChat(chat.id)}>×</button>
         </li>))}</ul>
       {!chats.length && <p className="mut sm">They are saved here. Only you can see them.</p>}
@@ -212,7 +212,7 @@ function Exchange({ message, source, newest, onAsk, onSource, onRate }: {
   })
   return (
     <section className="qa">
-      <p className="u" dir="auto">{message.question}</p>
+      <p className="u" dir={direction(message.question)}>{message.question}</p>
       {message.text && <AnswerText text={message.text} sources={result?.sources ?? []} open={source} onOpen={onSource} />}
       {message.error && <p className="problem" role="alert">{message.error}</p>}
       {message.error && !message.limited && newest && <button className="btn after" onClick={() => onAsk(message.question)}>Ask again</button>}
@@ -241,7 +241,7 @@ function Exchange({ message, source, newest, onAsk, onSource, onRate }: {
           )}
           {showSearch && result.trace && <HowItSearched result={result} question={message.question} />}
           {newest && !!result.next_questions?.length && <ul className="next" aria-label="Ask next">
-            {result.next_questions.map(q => <li key={q}><button dir="auto" onClick={() => onAsk(q)}><Icon name="ask" />{q}</button></li>)}
+            {result.next_questions.map(q => <li key={q}><button dir={direction(q)} onClick={() => onAsk(q)}><Icon name="ask" />{q}</button></li>)}
           </ul>}
         </>
       )}

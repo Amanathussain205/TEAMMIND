@@ -11,7 +11,8 @@ from app.core.database import GapRow, get_session
 from app.api import team as team_api
 from app.ingestion import indexer, uploads
 from app.rag import insights, requests
-from app.rag.insights import Conflict, Conflicts, Evidence, Point, Row, Table, Timeline, Topic
+from app.rag.insights import (Conflict, Conflicts, Evidence, Point, Row, SharedFact, SharedFacts, Table, Timeline, Topic,
+                              Verdict, Verdicts)
 from app.rag.passages import best_passage, claims_for
 from app.retrieval import retriever
 from app.retrieval.retriever import get_retriever, join_chunks, team_documents
@@ -141,6 +142,7 @@ def say(monkeypatch, answer) -> list[dict]:
         return answer(calls[-1]) if callable(answer) else answer
 
     monkeypatch.setattr(insights, "_ask", fake)
+    monkeypatch.setattr(insights, "confirmed", lambda task, team_id, findings: [True] * len(findings))
     return calls
 
 
@@ -185,11 +187,54 @@ def test_timeline_needs_two_different_proven_values(monkeypatch):
     def topics(ids):
         now = Point(when="Now", value="PKR 6,000", document=ids["Prices"], quote="The Pro plan costs PKR 6,000 per month.")
         old = Point(when="Before", value="PKR 5,000", document=ids["Clients"], quote="Pro is PKR 5,000 there.")
-        return Timeline(topics=[Topic(title="Pro price", note="", points=[old, now]),
-                                Topic(title="No change", note="", points=[now, now])])
+        return Timeline(topics=[Topic(question="What does Pro cost?", title="Pro price", note="", points=[old, now]),
+                                Topic(question="What does Pro cost?", title="No change", note="", points=[now, now])])
     say(monkeypatch, topics)
     result = client.post("/insights/timeline", headers=headers("ayesha")).json()
     assert [t["title"] for t in result["topics"]] == ["Pro price"]
+
+
+def test_a_shared_fact_with_two_values_becomes_a_conflict(monkeypatch):
+    def reading(ids):
+        conflicts = conflict(ids).conflicts
+        price, other = conflicts[0].first, conflicts[0].second
+        invented = Evidence(value="PKR 1", document=ids["Prices"], quote="this is not in the document")
+        return SharedFacts(facts=[SharedFact(question="What does Pro cost?", statements=[price, other, invented]),
+                                  SharedFact(question="Same value?", statements=[price, price]),
+                                  SharedFact(question="Nothing proven?", statements=[invented])])
+    say(monkeypatch, reading)
+    found = client.post("/insights/conflicts", headers=headers("ayesha")).json()["conflicts"]
+    assert [c["topic"] for c in found] == ["What does Pro cost"]
+    assert {found[0]["first"]["value"], found[0]["second"]["value"]} == {"PKR 6,000", "PKR 5,000"}
+
+
+def test_findings_that_the_second_look_rejects_are_not_shown(monkeypatch):
+    say(monkeypatch, conflict)
+    monkeypatch.setattr(insights, "confirmed", lambda task, team_id, findings: [False] * len(findings))
+    assert client.post("/insights/conflicts", headers=headers("ayesha")).json()["conflicts"] == []
+
+
+def test_second_look_needs_a_clear_yes_for_each_finding(monkeypatch):
+    asked = []
+
+    def judge(prompt, shape, team_id, text, **values):
+        asked.append(text)
+        return Verdicts(verdicts=[Verdict(number=1, reason="", real=False), Verdict(number=2, reason="", real=True),
+                                  Verdict(number=9, reason="", real=True)])
+    monkeypatch.setattr(insights, "_call", judge)
+    side = {"value": "14 days", "document_title": "Prices", "date": "2026-09-01", "superseded": True, "quote": "14 days {free}"}
+    assert insights.confirmed("task", "sales", [("A?", [side]), ("B?", [side]), ("C?", [side])]) == [False, True, False]
+    assert '- 14 days (Prices, 2026-09-01, OLD VERSION): "14 days {free}"' in asked[0]
+    assert insights.confirmed("task", "sales", []) == [] and len(asked) == 1  # nothing found, nothing paid
+
+
+def test_every_prompt_can_be_filled_in():
+    """A stray brace in a prompt would only fail online, because the other tests never build the real prompt."""
+    from langchain_core.prompts import ChatPromptTemplate
+    known = {"team_name", "workplace", "today", "subject", "questions", "task"}
+    for prompt in (insights.COMPARE, insights.TIMELINE, insights.OLD_CONFLICTS, insights.CURRENT_CONFLICTS,
+                   insights.SHARED_FACTS, insights.CHECK):
+        assert set(ChatPromptTemplate.from_template(prompt).input_variables) <= known
 
 
 # ---- requests between teams ----

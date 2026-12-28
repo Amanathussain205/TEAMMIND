@@ -58,3 +58,13 @@ export function splitAt(text: string, quote: string): [string, string, string] |
 /** True when every typed word appears in the name. */
 export const matches = (name: string, typed: string) =>
   typed.toLowerCase().split(/\s+/).every(word => name.toLowerCase().includes(word))
+
+const ARABIC_LETTERS = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/g
+
+/** Reading direction by most of the letters. dir="auto" looks at the first letter only, so an Urdu sentence that
+ *  starts with an English name was laid out from left to right. Urdu often holds English words, so a third is enough. */
+export function direction(text: string): 'rtl' | 'ltr' {
+  const urdu = text.match(ARABIC_LETTERS)?.length ?? 0
+  const latin = text.match(/[a-z]/gi)?.length ?? 0
+  return urdu > 0 && urdu * 2 >= latin ? 'rtl' : 'ltr'
+}
