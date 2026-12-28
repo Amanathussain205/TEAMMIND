@@ -89,14 +89,12 @@ class InvitationRow(Base):
 
 
 class SignupRow(Base):
-    """A sign-up by email. Not a user yet, and deleted soon after it expires."""
+    """A code sent by email, for logging in or signing up. Deleted when it was used, or soon after it expires."""
 
     __tablename__ = "signups"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     email: Mapped[str] = mapped_column(String(254))
-    name: Mapped[str] = mapped_column(String(100))
-    password_hash: Mapped[str] = mapped_column(String(255))
     code_hash: Mapped[str] = mapped_column(String(64))
     tries: Mapped[int] = mapped_column(default=0)
     verified: Mapped[bool] = mapped_column(server_default=false(), default=False)  # the code was right

@@ -178,8 +178,6 @@ dialog::backdrop { background: rgba(6, 6, 9, .72); animation: fade .25s }
 #in #entry { position: fixed }
 #account { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; border-radius: 22px; overflow: auto; background: radial-gradient(110% 46% at 50% 0, color-mix(in srgb, var(--c) 24%, transparent), transparent 75%), #111218; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); box-shadow: 0 30px 90px rgba(0, 0, 0, .6); transition: border-color .4s }
 #account { scrollbar-width: thin; scrollbar-color: var(--line) transparent }
-.pair { display: grid; gap: 14px } .pair:empty { display: none }
-@media (min-width: 620px) { #account.join { width: 540px } #account.join .pair { grid-template-columns: 1fr 1fr } }
 @media (max-height: 800px) { #account form { gap: 11px; padding-top: 32px; padding-bottom: 14px } #account .mini label { min-height: 64px } #account .btn { min-height: 46px } }
 #account[open] { animation: rise .4s both cubic-bezier(.2, .8, .2, 1) }
 #account form { position: relative; display: grid; gap: 14px; padding: 38px clamp(18px, 6vw, 32px) 24px }
@@ -191,8 +189,6 @@ dialog::backdrop { background: rgba(6, 6, 9, .72); animation: fade .25s }
 #account [role=alert] { margin: 0 }
 .google { background: #fff !important; color: #1f1f1f; text-decoration: none } .google:hover { filter: brightness(.92) }
 .or { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--mut) } .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line) }
-.secret { position: relative } .secret .f { padding-right: 72px }
-.secret button { position: absolute; right: 4px; top: 2px; min-height: 44px; padding: 0 12px; font-size: 14px; font-weight: 500; color: var(--mut) } .secret button:hover { color: var(--ink) }
 #rule { margin-top: 6px }
 .mini { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px } .mini legend { padding: 0; margin-bottom: 6px; font-weight: 500 }
 .mini label { position: relative; margin: 0; min-height: 84px; padding: 10px; display: flex; align-items: flex-end; border-radius: 10px; cursor: pointer; line-height: 1.2; font-size: 15px; background: linear-gradient(var(--b), var(--d)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 40%, transparent); filter: brightness(.7) saturate(.7); transition: filter .3s, box-shadow .3s }
@@ -203,9 +199,9 @@ dialog::backdrop { background: rgba(6, 6, 9, .72); animation: fade .25s }
 .mini label:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px }
 .mini input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer }
 /* one real input that looks like six boxes, so pasting and phone autofill work */
-.code { --w: 52px; --g: 8px; width: calc(6 * var(--w) + 5 * var(--g)); max-width: none; height: 62px; margin: 4px auto; border: 0; outline: 0; font: 600 28px/62px ui-monospace, Consolas, monospace; letter-spacing: calc(var(--w) + var(--g) - 1ch); padding: 0 0 0 calc((var(--w) - 1ch) / 2); caret-color: var(--c); overflow: hidden; background: repeating-linear-gradient(90deg, rgba(246, 243, 236, .1) 0 var(--w), transparent var(--w) calc(var(--w) + var(--g))); border-bottom: 2px solid var(--c); clip-path: inset(0) }
+input.code { --w: 52px; --g: 8px; width: calc(6 * var(--w) + 5 * var(--g)); max-width: none; height: 62px; margin: 4px auto; border: 0; outline: 0; font: 600 28px/62px ui-monospace, Consolas, monospace; letter-spacing: calc(var(--w) + var(--g) - 1ch); padding: 0 0 0 calc((var(--w) - 1ch) / 2); caret-color: var(--c); overflow: hidden; background: repeating-linear-gradient(90deg, rgba(246, 243, 236, .1) 0 var(--w), transparent var(--w) calc(var(--w) + var(--g))); border-bottom: 2px solid var(--c); clip-path: inset(0) }
 .ends { justify-content: space-between } .swap { text-align: center }
-@media (max-width: 460px) { .code { --w: 42px; --g: 6px } }
+@media (max-width: 460px) { input.code { --w: 42px; --g: 6px } }
 @media (max-width: 820px) { #entry { top: 10px; gap: 6px } #entry .btn { padding: 0 13px; font-size: 15px } .mini label { padding: 8px; font-size: 14px } #account .mini label { letter-spacing: -.01em } }
 
 /* short questions: are you sure, and how old is this document */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createOrganization, join, passwordLogin, signUp, verifyCode, type NewAccount } from './api'
+import { createOrganization, join, sendCode, verifyCode } from './api'
 import { messageOf } from './context'
 import { TEAM_IDS, TEAMS, vars } from './teams'
 import { TeamTag } from './TeamTag'
@@ -11,7 +11,7 @@ export interface Ways { email: boolean; google: string | null }
 const RESEND_SECONDS = 45
 const nextFor = (person: Welcome): AccountStep => person.invitations.length ? 'invited' : 'create'
 
-/** Log in, or prove an email (by code or with Google) and then join or create an organization. */
+/** Prove an email, by code or with Google. People with an account are in; new ones join or create an organization. */
 export function Account({ start, welcome, room, ways, onIn, onClose }: {
   start: 'login' | 'join'; welcome?: Welcome; room?: TeamId; ways: Ways; onIn: (user: User) => void; onClose: () => void
 }) {
@@ -19,11 +19,12 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
   const [step, setStep] = useState<AccountStep>(welcome ? nextFor(welcome) : start)
   const [person, setPerson] = useState(welcome) // set once the email is proven
   const [team, setTeam] = useState<TeamId>(room ?? 'dev')
-  const [form, setForm] = useState<NewAccount | null>(null) // kept in memory only, to send a new code
-  const [signupId, setSignupId] = useState('')
+  const [email, setEmail] = useState('')
+  const [name, setName] = useState(welcome?.name ?? '')
+  const [loginId, setLoginId] = useState('')
   const [sent, setSent] = useState(true)
   const [code, setCode] = useState('')
-  const [seen, setSeen] = useState(false)
+  const [organization, setOrganization] = useState('')
   const [wait, setWait] = useState(0)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -42,23 +43,29 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
     try { await work() } catch (error) { setProblem(messageOf(error)) }
     setBusy(false)
   }
-  const go = (next: AccountStep) => { setStep(next); setProblem(''); setSeen(false) }
-  const sendCode = (account: NewAccount) => attempt(async () => {
-    const result = await signUp(account)
-    setSignupId(result.signup_id); setSent(result.sent)
-    setForm(account); setCode(''); setWait(RESEND_SECONDS); setStep('code')
+  const go = (next: AccountStep) => { setStep(next); setProblem('') }
+  const askForCode = () => attempt(async () => {
+    const result = await sendCode(email)
+    setLoginId(result.login_id); setSent(result.sent)
+    setCode(''); setWait(RESEND_SECONDS); setStep('code')
   })
   const check = (value: string) => attempt(async () => {
-    try { const proven = await verifyCode(signupId, value); setPerson(proven); go(nextFor(proven)) } catch (error) { setCode(''); throw error }
+    try {
+      const { user, welcome: newcomer } = await verifyCode(loginId, value)
+      if (user) onIn(user)
+      else if (newcomer) { setPerson(newcomer); go(nextFor(newcomer)) }
+    } catch (error) { setCode(''); throw error }
+  })
+  const enter = (invitation?: string) => attempt(async () => {
+    const own = person?.name ? undefined : name.trim()
+    onIn(invitation ? await join(invitation, own) : await createOrganization(organization, team, own))
   })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const text = (field: string) => String(data.get(field) ?? '')
-    if (step === 'login') attempt(async () => onIn(await passwordLogin(text('email'), text('password'))))
-    else if (step === 'join') sendCode({ name: text('name'), email: text('email'), password: text('password') })
+    if (step === 'login' || step === 'join') askForCode()
     else if (step === 'code') check(code)
-    else if (step === 'create') attempt(async () => onIn(await createOrganization(text('organization'), team)))
+    else if (step === 'create') enter()
+    else enter((event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') || person!.invitations[0].id)
   }
 
   const teams = (
@@ -72,69 +79,63 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
       ))}
     </fieldset>
   )
-  const password = (
-    <div>
-      <label htmlFor="password">Password</label>
-      <div className="secret">
-        <input className="f" id="password" name="password" type={seen ? 'text' : 'password'} required maxLength={128}
-          minLength={step === 'join' ? 10 : undefined} autoComplete={step === 'join' ? 'new-password' : 'current-password'}
-          aria-describedby={step === 'join' ? 'rule' : undefined} />
-        <button type="button" onClick={() => setSeen(!seen)} aria-pressed={seen} aria-label="Show password">{seen ? 'Hide' : 'Show'}</button>
-      </div>
-      {step === 'join' && <p className="mut sm" id="rule">At least 10 characters</p>}
-    </div>
+  const yourName = !person?.name && (
+    <div><label htmlFor="name">Your name</label><input className="f" id="name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} required minLength={2} maxLength={60} /></div>
   )
-  const byEmail = ways.email || !ways.google // without a mail account nobody can have a password yet
-  const title = { login: 'Welcome back', join: 'Create your account', code: sent ? 'Check your email' : 'Enter your code', invited: `Welcome, ${person?.name}`, create: `Welcome, ${person?.name}` }[step]
+  const first = step === 'login' || step === 'join'
+  const hello = person?.name ? `Welcome, ${person.name}` : 'Welcome to TeamMind'
+  const title = { login: 'Welcome back', join: 'Create your account', code: sent ? 'Check your email' : 'Enter your code', invited: hello, create: hello }[step]
   const tint = step === 'invited' ? TEAMS[person!.invitations[0].team_id].c : step === 'login' ? '#f6f3ec' : TEAMS[team].c
 
   return (
     <dialog ref={dialog} id="account" aria-labelledby="account-title" onClose={onClose} className={step} style={vars({ '--c': tint })}
-      onMouseDown={event => { if (event.target === dialog.current && (step === 'login' || step === 'join')) dialog.current?.close() }}>
+      onMouseDown={event => { if (event.target === dialog.current && first) dialog.current?.close() }}>
       <form onSubmit={submit} key={step}>
         <i className="lamp" aria-hidden="true" />
         <button type="button" className="shut" aria-label="Close" onClick={() => dialog.current?.close()}>✕</button>
         <h2 id="account-title">{title}</h2>
 
         {step === 'code' && <>
-          {sent ? <p className="mut">We sent a 6-digit code to <b>{form?.email}</b>. It works for 10 minutes. Look in spam too.</p>
+          {sent ? <p className="mut">We sent a 6-digit code to <b>{email}</b>. It works for 10 minutes. Look in spam too.</p>
             : <p className="mut">No email was sent, because no mail account is connected yet. The code is in the terminal where the server runs.</p>}
           <input className="code" aria-label="6-digit code" value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required readOnly={busy}
             onChange={event => { const next = event.target.value.replace(/\D/g, '').slice(0, 6); setCode(next); if (next.length === 6) check(next) }} />
         </>}
         {step === 'invited' && <>
+          {yourName}
           {person!.invitations.map(i => (
             <section className="invited" key={i.id}>
               <p className="mut">{i.invited_by} invited you to join</p>
               <p className="org">{i.organization}</p>
               <p className="row"><TeamTag team={i.team_id} /><span className="mut">{i.role === 'lead' ? 'You will be the team lead' : 'You will see only this team’s documents'}</span></p>
-              <button type="button" className="btn go" disabled={busy} onClick={() => attempt(async () => onIn(await join(i.id)))}>{busy ? 'One moment…' : `Join the ${TEAMS[i.team_id].name} team`}</button>
+              <button className="btn go" value={i.id} disabled={busy}>{busy ? 'One moment…' : `Join the ${TEAMS[i.team_id].name} team`}</button>
             </section>))}
           <button type="button" className="btn" disabled={busy} onClick={() => go('create')}>No, create my own organization</button>
         </>}
         {step === 'create' && <>
           <p className="mut">Create your organization. You become its admin and invite the others.</p>
-          <div><label htmlFor="organization">Organization name</label><input className="f" id="organization" name="organization" autoComplete="organization" required minLength={2} maxLength={60} /></div>
+          {yourName}
+          <div><label htmlFor="organization">Organization name</label><input className="f" id="organization" autoComplete="organization" value={organization} onChange={event => setOrganization(event.target.value)} required minLength={2} maxLength={60} /></div>
         </>}
 
-        {(step === 'login' || step === 'join') && <>
+        {first && <>
           {ways.google && <a className="btn google" href={ways.google}><GoogleMark />Continue with Google</a>}
-          {ways.google && byEmail && <p className="or"><span>or with email</span></p>}
+          {ways.google && ways.email && <p className="or"><span>or with email</span></p>}
+          {ways.email && <div>
+            <label htmlFor="email">Email</label>
+            <input className="f" id="email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} aria-describedby="rule" required maxLength={254} />
+            <p className="mut sm" id="rule">We email you a 6-digit code. You don’t need a password.</p>
+          </div>}
+          {!ways.email && !ways.google && <p className="mut">Nobody can log in right now. Please try again later.</p>}
         </>}
-        <div className="pair">
-        {step === 'join' && byEmail && <div><label htmlFor="name">Name</label><input className="f" id="name" name="name" autoComplete="name" required minLength={2} maxLength={60} /></div>}
-        {(step === 'login' || step === 'join') && byEmail &&
-          <div><label htmlFor="email">Email</label><input className="f" id="email" name="email" type="email" autoComplete="email" required maxLength={254} /></div>}
-        </div>
-        {(step === 'login' || step === 'join') && byEmail && password}
         {step === 'create' && teams}
 
         {problem && <p role="alert">{problem}</p>}
-        {((byEmail && (step === 'login' || step === 'join')) || step === 'create') &&
-          <button className="btn go" disabled={busy}>{busy ? 'One moment…' : step === 'login' ? 'Log in' : step === 'join' ? 'Send me a code' : 'Create organization'}</button>}
+        {((first && ways.email) || step === 'create') &&
+          <button className="btn go" disabled={busy}>{busy ? 'One moment…' : first ? 'Send me a code' : 'Create organization'}</button>}
         {step === 'code' && <div className="row ends">
-          <button type="button" className="link" disabled={busy || wait > 0} onClick={() => form && sendCode(form)}>{wait > 0 ? `New code in ${wait}s` : 'Send a new code'}</button>
-          <button type="button" className="link" onClick={() => go('join')}>Change details</button>
+          <button type="button" className="link" disabled={busy || wait > 0} onClick={askForCode}>{wait > 0 ? `New code in ${wait}s` : 'Send a new code'}</button>
+          <button type="button" className="link" onClick={() => go(start)}>Change the email address</button>
         </div>}
         {step === 'login' && (ways.email || ways.google) && <p className="swap">New here? <button type="button" className="link" onClick={() => go('join')}>Create an account</button></p>}
         {step === 'join' && <p className="swap">Already have an account? <button type="button" className="link" onClick={() => go('login')}>Log in</button></p>}

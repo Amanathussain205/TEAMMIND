@@ -52,11 +52,13 @@ def _private(kind: str, value: str) -> str:
 
 
 def limit_emails(address: str, email: str) -> None:
-    """Before a sign-up email, so the site cannot be used to flood someone's mailbox."""
-    later = "Too many codes were requested. Please try again tomorrow."
-    _add(_private("mail-to", email), 1, 5, later)
-    _add(_private("mail-from", address), 1, 20, later)
-    _add("mail-site", 1, 200, later)
+    """Before a code is emailed, so the site cannot be used to flood someone's mailbox. The limit per person and
+    network is the lower one, so a stranger cannot easily use up someone else's codes for the day."""
+    later = "Too many codes were requested. Please try again tomorrow, or continue with Google."
+    _add(_private("mail-to-from", f"{address} {email}"), 1, 10, later)
+    _add(_private("mail-to", email), 1, 20, later)
+    _add(_private("mail-from", address), 1, 60, later)
+    _add("mail-site", 1, 400, later)  # Gmail itself stops at about 500 a day
 
 
 def limit_accounts(address: str) -> None:

@@ -273,7 +273,13 @@ still matches the user's real team in the database, on every request.
 database on every request, never from the browser or the token. This is
 **role-based access control**: what you may do depends on your role, like a hotel card that opens one room.
 
-A new person first proves their email (a code, or Google) and then gets a place in one of two ways
+**Logging in without a password.** On the public site you type your email address and get a 6-digit code, or you
+continue with Google. The code is like a hotel's guard who calls your phone each time: there is no key to lose. It
+works once, for ten minutes, only in the browser that asked for it, and five wrong tries end it. The database keeps
+only a hash of it. Every address gets the same answer, so nobody can find out who has an account. Both ways open the
+same account. Only the demo users on this PC have passwords.
+
+A person without an account then gets a place in one of two ways
 ([app/core/accounts.py](../app/core/accounts.py)):
 
 - **An invitation.** An admin keeps a place for one email address, with a team and a role. No email is sent: only
@@ -317,8 +323,8 @@ send requests to:
 
 | Endpoint           | What it does                                         |
 | -------------------- | ------------------------------------------------------ |
-| `POST /auth/login` | username + password → token                         |
-| `POST /auth/signup`, `/auth/signup/verify` | public site only: prove your email with a code |
+| `POST /auth/login` | demo company only: username + password → token      |
+| `POST /auth/email`, `/auth/email/verify` | public site only: get a code by email, and log in with it |
 | `GET /auth/google/start`, `POST /auth/google` | public site only: Continue with Google |
 | `POST /auth/join`, `/auth/organization` | public site only: use an invitation, or create an organization; both create the account |
 | `GET /people` and changes below `/people` | public site only: who is in which team; only an admin can invite, move, remove and rename |
@@ -700,7 +706,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 444 checks in a few minutes. They are the project's safety net: after any change,
+`pytest` runs 447 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -720,7 +726,7 @@ they show whether something broke.
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
 | [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
-| [test_accounts.py](../tests/test_accounts.py) | An account exists only after a proven email and a place in an organization; codes expire and allow five tries; forged Google answers are refused; accounts are private, limited and exist only on the public site |
+| [test_accounts.py](../tests/test_accounts.py) | An account exists only after a proven email and a place in an organization; a code works once, expires, allows five tries and never reveals who has an account; forged Google answers are refused; accounts are private, limited and exist only on the public site |
 | [test_people.py](../tests/test_people.py) | An invitation works once, for 14 days and only for its own email; members and leads cannot manage people, and an admin has no power in another organization; a move ends the old login; a team shares its documents and nobody else sees them; there is always an admin |
 | [test_migrations.py](../tests/test_migrations.py) | The migrations build exactly the tables the code expects; an old account becomes admin of its own organization and keeps its documents; a new person starts without power |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |

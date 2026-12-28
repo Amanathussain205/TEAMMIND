@@ -1,7 +1,7 @@
 """POST /auth/login -> JWT with user_id and team_id. GET /auth/me -> the current user.
 
-On the public site (DEMO_LOGIN=true) only accounts people created themselves can log in
-(app/api/accounts.py). The demo company's people cannot: they do not exist there.
+Usernames and passwords exist only for the demo company. On the public site (DEMO_LOGIN=true) its people do not
+exist, and everyone logs in with a code by email or with Google (app/api/accounts.py).
 """
 
 from typing import Annotated
@@ -42,14 +42,14 @@ def address_of(request: Request) -> str:
 
 @router.post("/login", response_model=TokenResponse)
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request) -> TokenResponse:
+    if settings.demo_login:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Log in with a code by email or with Google")
     username, address = form.username.strip().lower()[:254], address_of(request)
-    if settings.demo_login and "@" not in username:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Log in with your email address")
     login_failures(address, username, failed=False)
     user = authenticate(username, form.password)
     if user is None:
         login_failures(address, username, failed=True)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password" if settings.demo_login else "Incorrect username or password", headers=UNAUTHORIZED)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect username or password", headers=UNAUTHORIZED)
     return TokenResponse(access_token=create_access_token(user), user=user)
 
 

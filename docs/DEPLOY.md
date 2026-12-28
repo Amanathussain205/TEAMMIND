@@ -75,7 +75,7 @@ an alert. If it only alerts, use prepaid credit with automatic recharge switched
 | `DB_SSLMODE` | `require` |
 | `DEMO_LOGIN` | not needed, the container sets it. If it is there, it must be `true` |
 | `PUBLIC_URL` | type **Config**, not Secret (Vercel refuses a secret whose name starts with `PUBLIC_`): the site's address, such as `https://teammind.vercel.app` (no slash at the end). Vercel shows it after the first deployment: add it then and redeploy |
-| `SMTP_USER`, `SMTP_PASSWORD` | from step 6; without them, sign-up by email is hidden. **Without step 6 or 7 nobody can create an account** |
+| `SMTP_USER`, `SMTP_PASSWORD` | from step 6; without them, logging in by email is hidden. **Without step 6 or 7 nobody can log in** |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 7; without them, the Google button is hidden |
 
 Leave everything else out: the defaults are right (100 paid questions a day for the whole site, 25 per
@@ -92,6 +92,9 @@ Use a separate Gmail account for the site, because visitors see its address.
 2. Open https://myaccount.google.com/apppasswords, create an app password named `TeamMind` and copy it.
 3. Set `SMTP_USER` to the Gmail address and `SMTP_PASSWORD` to the app password.
 
+Changing the Google password deletes the app password: then create a new one. Gmail sends about 500 emails a day;
+the site stops at 400.
+
 ### 7. Continue with Google
 
 1. At https://console.cloud.google.com create a project named `TeamMind`.
@@ -107,7 +110,7 @@ Use a separate Gmail account for the site, because visitors see its address.
 
 ### 8. Check before sharing the link
 
-0. Create an account by email, and one with Google. Log out and in again. Check that the code arrives.
+0. Create an account with a code by email, and one with Google. Log out and in again. Check that the code arrives.
 
 1. A new account must be empty: no documents, chats or suggestions. Add a file, ask about it, delete it.
 2. On **People**, invite a second Google account to Sales. Log in with it in a private window and join. Each side must

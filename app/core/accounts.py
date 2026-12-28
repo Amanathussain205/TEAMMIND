@@ -1,7 +1,10 @@
 """Accounts on the public site: how a person proves who they are, and gets a place in one organization.
 
-1. Prove the email: a code by email, or Continue with Google. The person has no account yet.
-2. Get a place: join with an invitation for exactly that email, or create an organization and become its admin.
+1. Prove the email: a code by email, or Continue with Google. Whoever has an account is logged in now.
+2. New people get a place: join with an invitation for exactly that email, or create an organization and become its admin.
+
+There are no passwords here. Someone who can read the mailbox could reset a password anyway, so the mailbox is the
+real key, and what is not stored cannot be stolen.
 
 One email is one account, in one organization and one team. Who may change that later: app/core/people.py.
 These accounts exist only while DEMO_LOGIN=true.
@@ -40,10 +43,10 @@ class AccountError(Exception):
 class NewPerson(BaseModel):
     """Someone whose email is proven but who has no account yet. Kept in a signed cookie for a few minutes."""
 
-    name: str
+    name: str = ""  # Google tells it; after a code by email the person is asked
     email: str
     google_sub: str | None = None
-    signup_id: str | None = None  # for email sign-ups: where the password's hash waits
+    signup_id: str | None = None  # after a code by email: it can open one account only
     # Nobody but this person can have the mailbox today. Only then may an invitation be used.
     owns_email: bool
 
@@ -53,48 +56,45 @@ def _code_hash(signup_id: str, code: str) -> str:
     return hmac.new(settings.jwt_secret.encode(), f"{signup_id}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
-def start_signup(name: str, email: str, password: str, address: str) -> str:
+def send_code(email: str, address: str) -> str:
     """Email a code and return the ID that goes with it.
 
-    The answer is the same when the email already has an account, so nobody can use this to find
-    out who is registered. The owner of the mailbox gets a hint instead of a code.
+    The same happens whether the email has an account or not, so nobody can use this to find out who is registered.
+    The code works only with its ID, which stays in the browser that asked for it.
     """
     limit_emails(address, email)
-    signup_id, code = secrets.token_urlsafe(24), f"{secrets.randbelow(1_000_000):06d}"
-    password_hash = hash_password(password)
+    login_id, code = secrets.token_urlsafe(24), f"{secrets.randbelow(1_000_000):06d}"
     now = datetime.now(timezone.utc)
     with get_session() as session:
         session.execute(delete(SignupRow).where(SignupRow.expires_at < now))
-        known = session.scalar(select(AccountRow.user_id).where(AccountRow.email == email)) is not None
-        if not known:
-            session.add(SignupRow(id=signup_id, email=email, name=name, password_hash=password_hash,
-                                  code_hash=_code_hash(signup_id, code), expires_at=now + timedelta(minutes=CODE_MINUTES)))
+        session.add(SignupRow(id=login_id, email=email, code_hash=_code_hash(login_id, code),
+                              expires_at=now + timedelta(minutes=CODE_MINUTES)))
         session.commit()
-    if known:
-        send_mail(email, "You already have a TeamMind account",
-                  "Someone tried to create a TeamMind account with this email address, but you already have one.\n\n"
-                  "Log in with your password or with Google. If this was not you, ignore this email.")
-    else:
-        send_mail(email, f"{code} is your TeamMind code",
-                  f"Your TeamMind code is {code}\n\nIt works for {CODE_MINUTES} minutes. "
-                  "If you did not create an account, ignore this email.")
-    return signup_id
+    send_mail(email, f"{code} is your TeamMind code",
+              f"Your TeamMind code is {code}\n\nIt works once, for {CODE_MINUTES} minutes. Never give it to anyone: "
+              "TeamMind will never ask you for it.\n\nIf you did not try to log in, ignore this email.")
+    return login_id
 
 
-def finish_signup(signup_id: str, code: str) -> NewPerson:
-    """Check the code. It works once, and the person then has a few minutes to join or create an organization."""
+def check_code(login_id: str, code: str) -> User | NewPerson:
+    """The person's account, or who they are if they have none yet. A code works once and allows five tries."""
     with get_session() as session:
-        row = session.get(SignupRow, signup_id, with_for_update=True)
+        row = session.get(SignupRow, login_id, with_for_update=True)
         if row is None or row.verified or row.tries >= MAX_TRIES or _expired(row.expires_at):
             raise AccountError(WRONG_CODE)
-        if not hmac.compare_digest(row.code_hash, _code_hash(signup_id, code)):
+        if not hmac.compare_digest(row.code_hash, _code_hash(login_id, code)):
             row.tries += 1
             session.commit()
             raise AccountError(WRONG_CODE)
-        row.verified = True
-        row.expires_at = datetime.now(timezone.utc) + timedelta(minutes=COOKIE_MINUTES)
+        email = row.email
+        account = session.scalar(select(AccountRow.user_id).where(AccountRow.email == email))
+        if account:
+            session.delete(row)
+        else:  # a few minutes to join or create an organization
+            row.verified = True
+            row.expires_at = datetime.now(timezone.utc) + timedelta(minutes=COOKIE_MINUTES)
         session.commit()
-        return NewPerson(name=row.name, email=row.email, signup_id=signup_id, owns_email=True)
+    return _user(account) if account else NewPerson(email=email, signup_id=login_id, owns_email=True)
 
 
 def _expired(moment: datetime) -> bool:
@@ -111,7 +111,7 @@ def google_user(person: GoogleIdentity) -> User | NewPerson:
         if account:
             # Join the two only when Google runs the mailbox. Otherwise it may have a new owner by now.
             if not person.owns_email or account.google_sub:
-                raise AccountError("This email already has an account. Please log in with your password.")
+                raise AccountError("This email already has an account. Please log in with a code by email.")
             account.google_sub = person.sub
             session.commit()
             return _user(account.user_id)
@@ -165,14 +165,14 @@ def lead_of(session: Session, space: str, team_id: str) -> UserRow | None:
 
 def _create(session: Session, person: NewPerson, space: str, team_id: str, role: str, is_admin: bool, action: str) -> User:
     user_id = ACCOUNT_PREFIX + secrets.token_hex(8)
-    if person.google_sub:  # no password was chosen, so store the hash of a random one that nobody knows
-        password_hash = hash_password(secrets.token_urlsafe(32))
-    else:
+    if not person.name:
+        raise AccountError("Please enter your name.")
+    if not person.google_sub:
         signup = session.get(SignupRow, person.signup_id, with_for_update=True)
         if signup is None or not signup.verified or _expired(signup.expires_at):
             raise AccountError("Signing up took too long. Please start again.")
-        password_hash = signup.password_hash
         session.delete(signup)
+    password_hash = hash_password(secrets.token_urlsafe(32))  # of a random text that nobody knows: accounts have no password
     try:
         session.add(UserRow(user_id=user_id, name=person.name, team_id=team_id, password_hash=password_hash))
         session.flush()  # the account row points to the user and the organization

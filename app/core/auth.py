@@ -73,17 +73,9 @@ def find_user(user_id: str) -> tuple[User, str] | None:
         return User(user_id=row.user_id, name=row.name, team_id=row.team_id, **own), row.password_hash
 
 
-def _user_id_of(username: str) -> str:
-    """Demo people log in with their user ID, self-made accounts with their email."""
-    if "@" not in username:
-        return username
-    with get_session() as session:
-        return session.scalar(select(AccountRow.user_id).where(AccountRow.email == username)) or ""
-
-
 def authenticate(username: str, password: str) -> User | None:
-    """Return the user if the username and password are correct, else None."""
-    found = find_user(_user_id_of(username.strip().lower()))
+    """Return the user if the username and password are correct, else None. Only the demo company's people have a password."""
+    found = find_user(username.strip().lower())
     user, password_hash = found or (None, _DUMMY_HASH)
     return user if _hasher.verify(password, password_hash) else None
 

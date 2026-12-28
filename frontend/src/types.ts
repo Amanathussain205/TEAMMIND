@@ -6,6 +6,7 @@ export interface User { user_id: string; name: string; team_id: TeamId; role: Ro
 
 /** Someone whose email is proven but who has no account yet. */
 export interface Welcome {
+  /** Empty after a code by email: then the person is asked. */
   name: string
   email: string
   /** False for an address that may have another owner by now. */

@@ -13,12 +13,11 @@ from sqlalchemy import select
 from app.core import accounts, google, mail
 from app.core.config import settings
 from app.core.database import AccountRow, SignupRow, UserRow, get_session
-from app.core.limits import LimitReached, spend
+from app.core.limits import LimitReached, limit_emails, spend
 from app.core.auth import user_from_token
 from app.main import app
 
 pytestmark = pytest.mark.usefixtures("quick_demo_users")
-PASSWORD = "correct horse battery"
 
 
 @pytest.fixture
@@ -40,31 +39,30 @@ def mailbox(monkeypatch) -> list[tuple[str, str, str]]:
     return sent
 
 
-def signup(client, email="sara@example.com", name="Sara Khan", password=PASSWORD, **extra):
-    return client.post("/auth/signup", json={"name": name, "email": email, "password": password, **extra})
+def ask(client, email="sara@example.com", **extra):
+    return client.post("/auth/email", json={"email": email, **extra})
 
 
 def code_in(message) -> str:
     return re.search(r"\b\d{6}\b", message[2]).group()
 
 
-def verify(client, signup_id, code):
-    return client.post("/auth/signup/verify", json={"signup_id": signup_id, "code": code})
+def verify(client, login_id, code):
+    return client.post("/auth/email/verify", json={"login_id": login_id, "code": code})
 
 
-def organization(client, team="sales", name="ABC Traders", **extra):
-    return client.post("/auth/organization", json={"name": name, "team_id": team, **extra})
+def by_code(client, mailbox, email="sara@example.com"):
+    """The whole way: ask for a code, read the email, type the code."""
+    return verify(client, ask(client, email).json()["login_id"], code_in(mailbox[-1]))
 
 
-def join(client, mailbox, **person) -> dict[str, str]:
-    signup_id = signup(client, **person).json()["signup_id"]
-    assert verify(client, signup_id, code_in(mailbox[-1])).status_code == 200
-    body = organization(client).json()
-    return {"Authorization": f"Bearer {body['access_token']}"}
+def organization(client, team="sales", name="ABC Traders", person="Sara Khan", **extra):
+    return client.post("/auth/organization", json={"name": name, "team_id": team, "person": person, **extra})
 
 
-def login(client, email, password=PASSWORD):
-    return client.post("/auth/login", data={"username": email, "password": password})
+def join(client, mailbox, email="sara@example.com", name="Sara Khan") -> dict[str, str]:
+    assert by_code(client, mailbox, email).status_code == 200
+    return {"Authorization": f"Bearer {organization(client, person=name).json()['access_token']}"}
 
 
 def other(code: str) -> str:
@@ -73,102 +71,124 @@ def other(code: str) -> str:
 
 # ---- email ----
 
-def test_account_exists_only_after_the_code(client, mailbox):
-    signup_id = signup(client, email=" Sara@Example.com ").json()["signup_id"]
-    assert login(client, "sara@example.com").status_code == 401
+def test_account_exists_only_after_the_code_and_a_place(client, mailbox):
+    login_id = ask(client, " Sara@Example.com ").json()["login_id"]
     code = code_in(mailbox[0])
     with get_session() as session:
-        row = session.scalar(select(SignupRow))
-        assert code not in row.code_hash and row.password_hash.startswith("$argon2")
-    assert verify(client, signup_id, code).json() == {
-        "name": "Sara Khan", "email": "sara@example.com", "can_be_invited": True, "invitations": []}
-    assert login(client, "sara@example.com").status_code == 401  # proven, but without an organization
+        assert code not in session.scalar(select(SignupRow)).code_hash
+    assert verify(client, login_id, code).json() == {"welcome": {
+        "name": "", "email": "sara@example.com", "can_be_invited": True, "invitations": []}}
+    assert verify(client, login_id, code).status_code == 400  # a code works once
     user = organization(client).json()["user"]
     assert (user["name"], user["team_id"], user["role"], user["is_admin"]) == ("Sara Khan", "sales", "lead", True)
     assert user["organization"] == "ABC Traders" and "space" not in user
-    assert login(client, "SARA@example.com").status_code == 200
-    assert login(client, "sara@example.com", "wrong").status_code == 401
-    assert verify(client, signup_id, code).status_code == 400  # a code works once
 
 
-def test_five_wrong_codes_end_the_signup(client, mailbox):
-    signup_id = signup(client).json()["signup_id"]
+def test_someone_with_an_account_is_logged_in_by_the_code(client, mailbox):
+    join(client, mailbox)
+    browser = TestClient(app)
+    login_id = ask(browser, "SARA@example.com").json()["login_id"]
+    code = code_in(mailbox[-1])
+    body = verify(browser, login_id, code).json()
+    assert body["user"]["name"] == "Sara Khan" and "welcome" not in body
+    assert browser.get("/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"}).status_code == 200
+    assert verify(browser, login_id, code).status_code == 400  # a code works once here too
+
+
+def test_a_name_is_needed_and_google_names_stay(client, mailbox):
+    by_code(client, mailbox)
+    assert organization(client, person=None).status_code == 400
+    assert organization(client, person="<b>").status_code == 422
+    assert organization(client).status_code == 200
+
+
+def test_there_are_no_passwords_on_the_public_site(client, mailbox):
+    join(client, mailbox)
+    for username in ("sara@example.com", "ayesha"):
+        assert client.post("/auth/login", data={"username": username, "password": settings.demo_password}).status_code == 403
+
+
+def test_five_wrong_codes_end_it(client, mailbox):
+    login_id = ask(client).json()["login_id"]
     code = code_in(mailbox[0])
-    assert [verify(client, signup_id, other(code)).status_code for _ in range(5)] == [400] * 5
-    assert verify(client, signup_id, code).status_code == 400
+    assert [verify(client, login_id, other(code)).status_code for _ in range(5)] == [400] * 5
+    assert verify(client, login_id, code).status_code == 400
 
 
 def test_code_expires(client, mailbox):
-    signup_id = signup(client).json()["signup_id"]
+    login_id = ask(client).json()["login_id"]
     with get_session() as session:
         session.scalar(select(SignupRow)).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         session.commit()
-    assert verify(client, signup_id, code_in(mailbox[0])).status_code == 400
+    assert verify(client, login_id, code_in(mailbox[0])).status_code == 400
 
 
-def test_code_belongs_to_its_own_signup(client, mailbox):
-    """A stranger who signs up with the same address cannot make the owner's code confirm the stranger's password."""
-    mine = signup(client).json()["signup_id"]
-    signup(client, password="the stranger's password")
-    assert verify(client, mine, code_in(mailbox[0])).status_code == 200
-    assert organization(client).status_code == 200
-    assert login(client, "sara@example.com").status_code == 200
-    assert login(client, "sara@example.com", "the stranger's password").status_code == 401
+def test_code_works_only_in_the_browser_that_asked(client, mailbox):
+    """A stranger who asks for a code for the same address gets another ID, which the owner's code does not fit."""
+    mine, strangers = ask(client).json()["login_id"], ask(client).json()["login_id"]
+    first, second = map(code_in, mailbox)
+    if first != second:
+        assert verify(client, strangers, first).status_code == 400
+    assert verify(client, mine, first).status_code == 200
 
 
-def test_known_email_is_not_revealed(client, mailbox):
+def test_nobody_can_find_out_who_has_an_account(client, mailbox):
     join(client, mailbox)
-    again = signup(client, password="another password")
-    assert again.status_code == 202 and again.json().keys() == {"signup_id", "sent"}
-    assert "already have" in mailbox[-1][1] and not re.search(r"\d{6}", mailbox[-1][2])
-    assert login(client, "sara@example.com").status_code == 200
+    known, unknown = ask(client), ask(client, "nobody@example.com")
+    assert known.status_code == unknown.status_code == 202 and known.json().keys() == unknown.json().keys()
+    assert re.sub(r"\d", "", str(mailbox[-2][1:])) == re.sub(r"\d", "", str(mailbox[-1][1:]))
+    wrong = [verify(client, answer.json()["login_id"], other(code_in(message))).json()
+             for answer, message in zip((known, unknown), mailbox[-2:])]
+    assert wrong[0] == wrong[1]
 
 
-@pytest.mark.parametrize("change", [{"team_id": "sales"}, {"role": "lead"}, {"password": "short"}, {"email": "no-email"},
-                                    {"email": "a@b.com\nBcc: c@d.com"}, {"name": "x"}, {"space": "main"}, {"user_id": "ayesha"}])
-def test_bad_signups_are_refused(client, mailbox, change):
-    assert signup(client, **change).status_code == 422
+@pytest.mark.parametrize("change", [{"team_id": "sales"}, {"role": "lead"}, {"password": "secret"}, {"email": "no-email"},
+                                    {"email": "a@b.com\nBcc: c@d.com"}, {"space": "main"}, {"user_id": "ayesha"}])
+def test_bad_requests_are_refused(client, mailbox, change):
+    assert client.post("/auth/email", json={"email": "sara@example.com", **change}).status_code == 422
     assert mailbox == []
 
 
 def test_one_mailbox_cannot_be_flooded(client, mailbox):
-    assert [signup(client).status_code for _ in range(6)] == [202] * 5 + [429]
-    assert len(mailbox) == 5
+    assert [ask(client).status_code for _ in range(11)] == [202] * 10 + [429]
+    assert len(mailbox) == 10
+
+
+def test_a_stranger_cannot_use_up_someones_codes_alone(mailbox):
+    for _ in range(10):
+        limit_emails("6.6.6.6", "sara@example.com")
+    with pytest.raises(LimitReached):
+        limit_emails("6.6.6.6", "sara@example.com")
+    limit_emails("7.7.7.7", "sara@example.com")  # Sara, from her own network
 
 
 def test_mail_problem_is_reported(client, monkeypatch):
     def fail(*message):
         raise mail.MailError("We could not send the email.")
     monkeypatch.setattr(accounts, "send_mail", fail)
-    assert signup(client).status_code == 503
+    assert ask(client).status_code == 503
 
 
-def test_online_without_a_mail_account_there_is_no_email_signup(client, monkeypatch):
+def test_online_without_a_mail_account_there_is_no_login_by_email(client, monkeypatch):
     monkeypatch.setattr(settings, "public_url", "https://teammind.example")
     assert client.get("/auth/options").json()["email"] is False
-    assert signup(client).status_code == 404
-
-
-def test_too_many_wrong_passwords(client, mailbox):
-    join(client, mailbox)
-    assert [login(client, "sara@example.com", "wrong").status_code for _ in range(10)] == [401] * 10
-    assert login(client, "sara@example.com").status_code == 429
+    assert ask(client).status_code == 404
 
 
 def test_page_knows_when_no_email_was_really_sent(client, monkeypatch):
-    assert signup(client).json()["sent"] is False
+    assert ask(client).json()["sent"] is False
     monkeypatch.setattr(settings, "smtp_user", "team@gmail.com")
     monkeypatch.setattr(settings, "smtp_password", "x")
-    assert signup(client).json()["sent"] is True
+    assert ask(client).json()["sent"] is True
 
 
 # ---- what an account may not do ----
 
 def test_nobody_gets_in_without_proving_an_email(client, mailbox):
     assert organization(client).status_code == 400
-    signup_id = signup(client).json()["signup_id"]
+    login_id = ask(client).json()["login_id"]
     assert organization(client).status_code == 400  # the code is still missing
-    verify(client, signup_id, code_in(mailbox[0]))
+    verify(client, login_id, code_in(mailbox[0]))
     for change in ({"team": "shared"}, {"name": ""}, {"name": "<b>x</b>"}, {"space": "main"}, {"is_admin": True}):
         assert organization(client, **change).status_code == 422
     assert organization(client).status_code == 200
@@ -176,7 +196,7 @@ def test_nobody_gets_in_without_proving_an_email(client, mailbox):
 
 
 def test_the_chance_to_create_an_organization_expires(client, mailbox):
-    verify(client, signup(client).json()["signup_id"], code_in(mailbox[0]))
+    by_code(client, mailbox)
     with get_session() as session:
         session.scalar(select(SignupRow)).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         session.commit()
@@ -207,8 +227,8 @@ def test_nothing_works_outside_the_public_demo(client, mailbox, monkeypatch):
     sara = join(client, mailbox)
     monkeypatch.setattr(settings, "demo_login", False)
     assert client.get("/auth/me", headers=sara).status_code == 401
-    assert login(client, "sara@example.com").status_code == 401
-    assert signup(client).status_code == 404
+    assert ask(client).status_code == 404
+    assert client.post("/auth/email/verify", json={"login_id": "x", "code": "123456"}).status_code == 404
     assert client.get("/auth/google/start").status_code == 404
     assert client.post("/auth/google").status_code == 404
 
@@ -245,9 +265,17 @@ def test_google_joins_a_proven_gmail_account(client, mailbox, google_says):
     join(client, mailbox, email="sara@gmail.com")
     google_says(client)
     assert client.post("/auth/google").json()["user"]["team_id"] == "sales"
-    assert login(client, "sara@gmail.com").status_code == 200
+    assert by_code(client, mailbox, "sara@gmail.com").json()["user"]["team_id"] == "sales"  # both ways, one account
     with get_session() as session:
         assert len(session.scalars(select(AccountRow)).all()) == 1
+
+
+def test_a_code_opens_the_account_made_with_google(client, mailbox, google_says):
+    google_says(client)
+    client.post("/auth/google")
+    made = organization(client, person="Someone Else").json()["user"]
+    assert made["name"] == "Sara Khan"  # the name Google told counts
+    assert by_code(TestClient(app), mailbox, "sara@gmail.com").json()["user"] == made
 
 
 def test_google_does_not_take_over_an_address_it_does_not_run(client, mailbox, google_says):

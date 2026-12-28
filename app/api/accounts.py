@@ -1,7 +1,7 @@
-"""Accounts on the public site: prove your email, then join or create an organization.
+"""Accounts on the public site: prove your email, then log in, or join or create an organization.
 
-    POST /auth/signup           name, email, password -> a code is emailed
-    POST /auth/signup/verify    the code -> the email is proven
+    POST /auth/email            an email address -> a code is emailed
+    POST /auth/email/verify     the code -> log in, or the email is proven
     GET  /auth/google/start     off to Google; it returns to /auth/google/callback
     POST /auth/google           after Google: log in, or the email is proven
     POST /auth/join             use an invitation -> the account and a login token
@@ -19,8 +19,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.api.auth import TokenResponse, address_of
 from app.core import google
-from app.core.accounts import (AccountError, NewPerson, create_organization, finish_signup, google_user, invitations_for,
-                               join_organization, start_signup)
+from app.core.accounts import (AccountError, NewPerson, check_code, create_organization, google_user, invitations_for,
+                               join_organization, send_code)
 from app.core.auth import User, create_access_token
 from app.core.config import settings
 from app.core.mail import MailError, mail_connected, mail_ready
@@ -50,35 +50,35 @@ class Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class SignUp(Body):
-    name: Name
+class EmailLogin(Body):
     email: Email
-    password: str = Field(min_length=10, max_length=128)
 
 
 class Verify(Body):
-    signup_id: str = Field(max_length=64)
+    login_id: str = Field(max_length=64)
     code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class NewOrganization(Body):
     name: Name
     team_id: Team
+    person: Name | None = None  # their own name, if the login did not tell it
 
 
 class Join(Body):
     invitation_id: str = Field(max_length=64)
+    person: Name | None = None
 
 
-@router.post("/signup", status_code=202)
-def signup(body: SignUp, request: Request) -> dict:
+@router.post("/email", status_code=202)
+def email_login(body: EmailLogin, request: Request) -> dict:
     if not mail_ready():
         raise HTTPException(404, "Not found")
     try:
-        signup_id = start_signup(body.name, body.email, body.password, address_of(request))
+        login_id = send_code(body.email, address_of(request))
     except MailError as error:
         raise HTTPException(503, str(error)) from error
-    return {"signup_id": signup_id, "sent": mail_connected()}  # not sent: the code is in the terminal
+    return {"login_id": login_id, "sent": mail_connected()}  # not sent: the code is in the terminal
 
 
 def _keep(response: Response, name: str, value: str) -> None:
@@ -93,9 +93,10 @@ def _welcome(response: Response, person: NewPerson) -> dict:
     return {"name": person.name, "email": person.email, "can_be_invited": person.owns_email, "invitations": invitations_for(person)}
 
 
-def _proven(cookie: str | None) -> NewPerson:
+def _proven(cookie: str | None, name: str | None) -> NewPerson:
     try:
-        return NewPerson(**google.unseal("new-person", cookie)["person"])
+        person = NewPerson(**google.unseal("new-person", cookie)["person"])
+        return person if person.name else person.model_copy(update={"name": name or ""})
     except google.GoogleError as error:
         raise HTTPException(400, "That took too long. Please log in again.") from error
 
@@ -105,10 +106,15 @@ def _enter(response: Response, user: User) -> TokenResponse:
     return TokenResponse(access_token=create_access_token(user), user=user)
 
 
-@router.post("/signup/verify")
+def _enter_or_welcome(response: Response, found: User | NewPerson) -> dict:
+    """The login, or `welcome` for someone who has no account yet."""
+    return _enter(response, found).model_dump() if isinstance(found, User) else {"welcome": _welcome(response, found)}
+
+
+@router.post("/email/verify")
 def verify(body: Verify, response: Response) -> dict:
     try:
-        return _welcome(response, finish_signup(body.signup_id, body.code))
+        return _enter_or_welcome(response, check_code(body.login_id, body.code))
     except AccountError as error:
         raise HTTPException(400, str(error)) from error
 
@@ -137,20 +143,19 @@ def google_callback(code: str | None = None, state: str | None = None,
 
 @router.post("/google", dependencies=[Depends(google_only)])
 def google_login(response: Response, cookie: Annotated[str | None, Cookie(alias=IDENTITY)] = None) -> dict:
-    """The login, or `welcome` for someone who has no account yet."""
     try:
         found = google_user(google.GoogleIdentity(**google.unseal("google-person", cookie)["person"]))
     except (google.GoogleError, AccountError) as error:
         raise HTTPException(400, str(error)) from error
     response.delete_cookie(IDENTITY, path="/auth")
-    return _enter(response, found).model_dump() if isinstance(found, User) else {"welcome": _welcome(response, found)}
+    return _enter_or_welcome(response, found)
 
 
 @router.post("/organization", response_model=TokenResponse)
 def create(body: NewOrganization, request: Request, response: Response,
            cookie: Annotated[str | None, Cookie(alias=PERSON)] = None) -> TokenResponse:
     try:
-        return _enter(response, create_organization(_proven(cookie), body.name, body.team_id, address_of(request)))
+        return _enter(response, create_organization(_proven(cookie, body.person), body.name, body.team_id, address_of(request)))
     except AccountError as error:
         raise HTTPException(400, str(error)) from error
 
@@ -159,6 +164,6 @@ def create(body: NewOrganization, request: Request, response: Response,
 def join(body: Join, request: Request, response: Response,
          cookie: Annotated[str | None, Cookie(alias=PERSON)] = None) -> TokenResponse:
     try:
-        return _enter(response, join_organization(_proven(cookie), body.invitation_id, address_of(request)))
+        return _enter(response, join_organization(_proven(cookie, body.person), body.invitation_id, address_of(request)))
     except AccountError as error:
         raise HTTPException(400, str(error)) from error

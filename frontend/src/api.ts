@@ -62,22 +62,20 @@ export async function passwordLogin(username: string, password: string): Promise
 interface Login { access_token: string; user: User }
 const keep = (login: Login): User => { session.set(login.access_token); return login.user }
 
-export interface NewAccount { name: string; email: string; password: string }
-
 /** Emails a code. `verifyCode` needs the ID; `sent` is false when no mail account is connected (this PC). */
-export const signUp = (account: NewAccount) => post<{ signup_id: string; sent: boolean }>('/auth/signup', account)
+export const sendCode = (email: string) => post<{ login_id: string; sent: boolean }>('/auth/email', { email })
 
-/** The emailed code proves the address. The account comes with `join` or `createOrganization`. */
-export const verifyCode = (signupId: string, code: string) => post<Welcome>('/auth/signup/verify', { signup_id: signupId, code })
+/** The user, or `welcome` for someone who has no account yet. The account comes with `join` or `createOrganization`. */
+export interface Proven { user?: User; welcome?: Welcome }
+type ProvenBody = Login | { welcome: Welcome }
+const proven = (body: ProvenBody): Proven => 'welcome' in body ? body : { user: keep(body) }
 
-/** After Google: the user, or `welcome` for someone without an account. */
-export async function googleLogin(): Promise<{ user?: User; welcome?: Welcome }> {
-  const body = await post<Login | { welcome: Welcome }>('/auth/google')
-  return 'welcome' in body ? body : { user: keep(body) }
-}
+export const verifyCode = async (loginId: string, code: string) => proven(await post<ProvenBody>('/auth/email/verify', { login_id: loginId, code }))
+export const googleLogin = async () => proven(await post<ProvenBody>('/auth/google'))
 
-export const join = async (invitation: string) => keep(await post<Login>('/auth/join', { invitation_id: invitation }))
-export const createOrganization = async (name: string, team: TeamId) => keep(await post<Login>('/auth/organization', { name, team_id: team }))
+/** `person` is their own name, which only Google tells us by itself. */
+export const join = async (invitation: string, person?: string) => keep(await post<Login>('/auth/join', { invitation_id: invitation, person }))
+export const createOrganization = async (name: string, team: TeamId, person?: string) => keep(await post<Login>('/auth/organization', { name, team_id: team, person }))
 
 /** Turns arriving bytes into complete lines; a line can be split over several network packets. */
 export async function* readLines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
