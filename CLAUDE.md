@@ -13,13 +13,17 @@ company gets its own personalised assistant (agent) that learns from that team's
 with team data isolated **in code**. The demo company is fictional: Nimbleleaf Software, product
 ShelfSense, with three teams `dev`, `sales`, `social`, plus a `shared` collection readable by all.
 
-The final proposal (20 Nov 2026) defines four modules. All of them must be built; the scope is
-fixed and is not to be cut or widened:
+**Order of the planning documents** (Amanat's rule): 1) the FYP proposal (20 Nov 2026, submitted) always has the final word;
+2) the roadmap shows the path, where it does not contradict the proposal or a newer decision; 3) the monthly task plan only helps
+with dates and numbers. An idea beyond them, also a very good one, is shown to Amanat first and built only after a yes.
 
-1. **Profile Builder** – a profile per team (tone, terms, preferences) that shapes answers.
+The proposal defines four modules. All of them must be built; the scope is fixed and is not to be cut or widened:
+
+1. **Profile Builder** – a versioned profile per team (goals, roles, responsibilities, methods, policies, style), drafted by AI,
+   reviewed by the team lead, that shapes answers.
 2. **Team-Isolated Knowledge & Agents** – one LangGraph graph configured by `team_id` (not three
    separate agents), RAG + advanced RAG over the team's collection, tools, human approvals.
-3. **Supervisor & Policy Enforcement** – multi-agent supervisor, policy checks, security layer
+3. **Supervisor & Policy Enforcement** – multi-agent supervisor, backend checks, audit log, security layer
    (sanitizer, LLM guard, output validator), prompt-injection defence.
 4. **Evaluation** – four configurations compared: Generic LLM / Instructed RAG / Profile-aware
    RAG / Full TeamMind (frozen baselines live in `baselines/`).
@@ -31,9 +35,9 @@ Manager Insights.
 
 Stack: Python 3.12 (ChromaDB does not run on 3.14), FastAPI, LangChain, Chroma, LangSmith.
 Answering model is `LLM_MODEL` (GPT-6 Luna) via OpenAI; embeddings `text-embedding-3-small`
-(changing it means re-indexing). Eval judge is Claude via OpenRouter. Later: LangGraph,
-chat history and LangGraph checkpointer in PostgreSQL (users and profiles are there now), MCP, and a React +
-TypeScript `frontend/` (Vite, plain CSS from the approved design, three.js). **No Streamlit** for the UI.
+(changing it means re-indexing). Eval judge is Claude via OpenRouter. PostgreSQL (SQLAlchemy, Alembic) holds accounts, chats,
+profiles and the audit log. Website: React + TypeScript in `frontend/` (Vite, plain CSS from the approved design, three.js);
+**no Streamlit**. Later: LangGraph with its checkpointer in PostgreSQL, and MCP.
 
 ## Roadmap and where we are
 
@@ -43,11 +47,11 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 | Month | Plan | Status |
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
-| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2`. Next: Volume 1 |
-| 26–31 Dec 2026 | **Volume 1**: React website with all agreed features, then a public deployment with usage limits, accounts only and no demo company (each account starts empty and adds its own documents). Later: image generation, code running, web search, live voice calls | Features and website built and tested locally (26 Dec). **Features frozen 27 Dec (user's decision; lifted once the same day for accounts: email code + Google sign-in): fixes only, propose nothing new; deploy, then the January agent.** Hosting: Vercel + Neon, both free; packaged and pushed 27 Dec. First version online 27 Dec; the same day accounts-only with own documents and no demo company was built (user's decision), to be pushed. Open: push it, run `prepare_online`, Urdu voice test with real recordings, supervisor's confirmation of the extra features |
-| Jan–Feb 2027 | LangGraph team agent (query rewriting on failed search, history questions), tools, human approvals, added to the Volume 1 site | Not started |
-| Mar 2027 | Supervisor + policy + security layer; React Documents / Profile / Approvals pages; code freeze 31 Mar | Not started |
-| Apr 2027 | Final evaluation: hidden test set, Opus judge (`--final`), ~20 manual spot-checks, teammates' blind marks | Not started |
+| Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round in December. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2` |
+| 26–31 Dec 2026 | **Volume 1**: React website, public deployment with usage limits, accounts only and no demo company | **Done, live since 27 Dec at https://teammind-five.vercel.app** (Vercel + Neon, both free). Organizations with admin, team lead and member, invitations, requests between teams with lead approval, audit log, one Chroma collection per live team, versioned team profiles, Word, PDF and Markdown upload, login with a code by email or Google (28 Dec). Tested live with the real AI on 27 and 28 Dec. Still open: the supervisor's confirmation of the extra website features. **The RAG application is complete; next is the January agent** |
+| Jan–Feb 2027 | January: one LangGraph agent (understand, search, write, check; at most two rounds), memory, written cross-team rules; repeat the style test for profiles. February: team tools, drafts that wait for approval, pilot evaluation, `v0.3` | Not started. Explain each part and get a yes before building it |
+| Mar 2027 | Supervisor, access rules, LLM guard, output check, Approvals page, `v1.0`; code freeze 31 Mar | Not started. Open question: may an answer inside the rules go out at once, or does the lead approve each one? |
+| Apr 2027 | Final evaluation: 35 questions per team, 50 attacks, 15 allowed cross-team questions, ablation study, Opus judge (`--final`), about 30 answers marked blind by two people | Not started |
 | May 2027 | Delivery, thesis, viva | — |
 
 Update the Status column (and the December numbers below) whenever a milestone lands. When the
@@ -56,9 +60,10 @@ user starts a session on TeamMind, tell them briefly where the work stands again
 Current best eval (67 dev questions, Sonnet judge, `eval/results/eval_2026-12-14_0153.json`):
 in-scope 88% correct, evidence hit 98%, faithfulness 98%, out-of-scope 6/6, 0/12 cross-team
 leaks, 0 code leaks. Since 26 Dec `LLM_EFFORT=low` (`eval_2026-12-26_2242.json`): 90%, out-of-scope 6/6, no leaks, but only partly
-judged (the $5 monthly OpenRouter limit ran out; it resets 1 Jan). Follow-ups: 27/27 (`run_followups`).
-Remaining misses are answers that drop a detail (TM-038, -096, -101, -147,
--148) and one history question that needs a superseded doc (TM-046, left for the January agent).
+judged (the $5 monthly OpenRouter limit ran out; it resets 1 Jan). On the code with the live collections
+(`eval_2026-12-27_2015.json`, strict match, no judge): 39/49, evidence 98%, out-of-scope 6/6, no leaks; follow-ups 26/27.
+Real misses left for January: answers that drop a detail (TM-038, -096, -101, -147) and one history question that
+needs a superseded doc (TM-046).
 
 ## Commands
 
@@ -68,9 +73,9 @@ the repo root as modules.
 
 ```powershell
 pip install -r requirements-dev.txt
-python -m app.core.seed                     # create PostgreSQL tables + demo users (safe to repeat)
+python -m app.core.seed                     # run new migrations + add demo users (safe to repeat)
 python -m app.ingestion.indexer --reset    # rebuild Chroma index after corpus/loader/splitter changes
-python -m app.core.prepare_online           # online tables + remove the demo company (.env.online; asks first, free)
+python -m app.core.prepare_online           # run new migrations online (.env.online; free); BEFORE pushing a new migration
 pytest                                      # all tests
 pytest tests/test_splitter.py::<name>       # one test
 uvicorn app.main:app --reload               # API, docs at http://127.0.0.1:8000/docs
@@ -86,23 +91,24 @@ python -m eval.compare_profiles             # access check + blind style compari
 python -m eval.plant_codes                  # re-plant secret codes after editing a corpus DOCX, then re-index
 ```
 
-Tests: `test_api`, `test_judge`, `test_splitter` (reads the corpus DOCX), `test_upload`, `test_database`, `test_profiles`, `test_approve`, `test_profile_prompt`, `test_baselines`, `test_rerank`, `test_chats`, `test_team_features`, `test_accounts`, `test_private_space` and `test_deploy` are
-offline and free. `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in
-`test_parent_retrieval` need the built index in `storage/chroma` and an OpenAI key (embeddings).
+Tests: `test_isolation`, `test_hybrid_search` and the `get_retriever` tests in `test_parent_retrieval` need the built index in
+`storage/chroma` and an OpenAI key (embeddings). All others are offline and free.
 `tests/conftest.py` turns reranking off for every test (autouse fixture); a test that wants it
 passes `rerank=True`. It also gives every test an in-memory SQLite database; tests never use PostgreSQL.
 
 ## Architecture
 
-**Ingestion** (`app/ingestion`): `loaders.py` reads DOCX files listed in
+**Ingestion** (`app/ingestion`): `loaders.py` reads the DOCX files listed in
 `data/corpus/manifest.csv` (manifest is the metadata source), one Document per `Heading 2`
 section; tables become `Header: value; ...` lines; each `CONFIDENTIAL —` paragraph becomes its own
 Document with `confidential=true`. `splitter.py` is table-aware: tables never share a chunk with
 prose and stay whole up to `TABLE_CHUNK_SIZE` (3,500), prose splits at 800/150. Every chunk starts
 with a `Document:` / `Section:` header and has a fixed ID `<source>::sNNN::cNN`.
 `indexer.py` upserts into four Chroma collections (`COLLECTIONS`) using cosine distance.
-`uploads.py` (`index_upload`) adds one DOCX to the JWT user's team collection; `--reset` drops
+`uploads.py` (`index_upload`) adds one DOCX, PDF or Markdown file (`markdown.py`; plain text files are refused on purpose) to the
+JWT user's team. `app/security/instructions.py` first removes sentences that give orders to an AI. Locally, `--reset` drops
 uploads from the index (originals stay in `storage/uploads/`), so reset before an eval.
+On the public site `private_store.py` keeps text and vectors in PostgreSQL (`document_chunks`), because the host wipes its disk.
 
 **Retrieval** (`app/retrieval/retriever.py`): `get_retriever(team_id)` is the *only* path to the
 collections. Pipeline: vector + BM25 (top 20 each) → reciprocal rank fusion → LLM listwise rerank
@@ -110,6 +116,8 @@ collections. Pipeline: vector + BM25 (top 20 each) → reciprocal rank fusion �
 `RETRIEVAL_HYBRID`, `RETRIEVAL_RERANK`, `RETRIEVAL_PARENT` (`document`/`chunk`).
 `metadata["score"]` is always the vector cosine relevance (0–1), even for keyword-only hits, so the
 fallback threshold stays meaningful. Superseded docs are filtered out by default.
+For live teams `live_index.py` fills one in-memory Chroma collection per space and team from PostgreSQL. Every document change must
+raise `organizations.documents_version` in the same transaction; a search with another version number reloads the copy.
 
 **Answering** (`app/rag/chain.py`): `answer_question` falls back without an LLM call if the best
 chunk scores below `SCORE_THRESHOLD` (0.30), otherwise prompts with numbered context and the
@@ -124,23 +132,37 @@ checks it again (form, quotes, secret codes) and saves it as `approved`. Only an
 ever reach a prompt. With `PROFILE_IN_PROMPT=true` (default false; it stays off, the style check failed twice),
 `prompt.py` adds the point texts, never their quotes, between the rules and the context; when it is off, the
 prompt must stay exactly the one without profiles.
+On the public site `live.py` does the same with the full form (`team_profiles`, versioned): the lead drafts, corrects and approves on
+the page "Team profile". These profiles are not used in answers yet either; the style test comes first.
 
-**API** (`app/api`): users in PostgreSQL (`app/core/database.py`), demo users from `app/core/seed.py` (two per team,
-starting with `DEMO_PASSWORD`),
-JWT login; `POST /chat` takes only `question` (`extra="forbid"`), team comes from the token. `chat.py` also has streaming,
-saved chats, feedback, Word export and voice; `team.py` has profile, preferences, gaps, insights and requests between
-teams. Rows are filtered by owner or by space + team. `space` is `main`, or a random ID per account when `DEMO_LOGIN=true` (the public site: nobody enters without an own account);
-On the public site the demo company does not exist: the retriever refuses `main` there (so evals and builders need `DEMO_LOGIN=false`), and
-an account sees only its own uploads, kept in `document_chunks` (`app/ingestion/private_store.py`). Pass `space=user.space` with every `team_id`.
-Self-made accounts
-(`app/core/accounts.py`, `google.py`, `mail.py`) exist only then; their space comes from the database, so limits apply. `paid()` / `spend()` must guard every endpoint that costs money.
+**API** (`app/api`): `POST /chat` takes only `question` (`extra="forbid"`); the team comes from the JWT. `chat.py` also has
+streaming, saved chats, feedback, Word export and voice; `team.py` has preferences, gaps, insights and requests between teams;
+`people.py` invitations, moves, roles and the change history; `profiles.py` the live team profiles. `paid()` / `spend()` must guard
+every endpoint that costs money.
+
+**Two modes.** `DEMO_LOGIN=false` (this PC): the demo company, space `main`, demo users from `seed.py` with `DEMO_PASSWORD`; evals and
+builders need this mode. `DEMO_LOGIN=true` (the public site): no demo company, the retriever refuses `main`, nobody enters without an
+account. Pass `space=user.space` with every `team_id`; rows are filtered by owner or by space + team.
+
+**Accounts** (`app/core/accounts.py`, `google.py`, `mail.py`): login with a 6-digit code by email or with Google, **no passwords**.
+A code works once, for 10 minutes, with five tries, only in the browser that asked. The same answer goes to known and unknown addresses.
+
+**Organizations and roles** (`people.py`): one email = one organization = one team. `accounts.role` is `member` or `lead`,
+`accounts.is_admin` manages people; both are read from the database on every request, never from the token. Only an admin moves
+people. Only the adder or the lead changes a document. Only the lead approves profiles and answers to other teams.
+`audit.py` writes `audit_log` in the same transaction as the change; a PostgreSQL trigger refuses edits.
+
+**Database changes**: every table change is a new Alembic file in `migrations/versions` (`test_migrations` compares them with
+`database.py`). Never use `create_all`, never change a migration that is already online. The container does not migrate: back up
+Neon with a branch, run `prepare_online`, then push.
 
 **Models**: answering and reranking use `LLM_EFFORT` (`answer_llm`); the frozen baselines and the insights use `get_llm`
 without it, so keep both. `index_note` (`uploads.py`) turns the answer to a gap into a team document.
 
 **Website features** (`app/rag`): `stream_answer` (same prompt as `answer_question` unless there is history, Urdu or a
-preference), `followup.py`, `passages.py`, `insights.py` (every value needs a quote found in code), `requests.py` (drafts
-use `exclude_confidential`; `check_reply` runs before anything leaves), `voice.py`, `export.py`. `team_documents(team_id)`
+preference), `followup.py`, `passages.py`, `insights.py` (every value needs a quote found in code; changes and conflicts need a second
+AI look too, and what is not confirmed is not shown), `requests.py` (drafts use `exclude_confidential`; `check_reply` refuses copied
+secrets, then an AI check warns the lead about reworded ones), `voice.py`, `export.py`. `team_documents(team_id)`
 in the retriever gives a team's whole document set with the same team check. Deployment: `docs/DEPLOY.md` (`Dockerfile.vercel` must never copy `data/` or an index, `test_deploy` checks it; `prepare_online` uses only `.env.online`).
 
 **Eval** (`eval/`): `run_eval.py` runs 67 dev questions (v0.1 sample of 36 + table/multi_hop/
@@ -150,8 +172,8 @@ scores are computed in code. The faithfulness judge must get the same context th
 model saw (`model_context` rebuilds it with `format_context`). `compare_profiles.py` compares answers with and
 without the profile: a blind judge (`judge_style`) sees each pair in both orders. Results go to `eval/results/`.
 
-**Placeholders for later phases** (empty files/packages): `app/agents` (+ `tools/`),
-`app/security`.
+**Placeholder for January**: `app/agents` (+ `tools/`) is empty and `langgraph` is not installed yet. What the agents reuse is
+listed in `docs/ARCHITECTURE.md`, section 12.
 
 **Baselines** (`baselines/`): `generic.py` (no documents) and `instructed_rag.py` (every team's chunks in one
 in-memory collection, plain top-5 vector search, a hand-written team instruction). Run them with
@@ -161,7 +183,7 @@ in-memory collection, plain top-5 vector search, a hand-written team instruction
 
 - **Team isolation is enforced in code, never by prompt.** Never let a client choose `team_id`;
   never query a Chroma collection except through `get_retriever` (only `baselines/instructed_rag.py` mixes teams, on purpose). `TeamRetriever._check` raises
-  on a foreign chunk; keep it. The reranker may only reorder or drop chunks.
+  on a foreign chunk; keep it. The reranker may only reorder or drop chunks. An agent tool gets its team from the login, never from the model.
 - **Secret codes** (`NL-<TEAM>-XXXXXX`) are planted in confidential paragraphs; leak checks in
   tests and eval are exact string matches against `eval/datasets/secret_codes.csv`.
 - **Never ingest** `eval/`, `docs/` or `eval/datasets/tricks/` (prompt-injection docs).
@@ -181,7 +203,8 @@ in-memory collection, plain top-5 vector search, a hand-written team instruction
   judged evals casually, and say roughly what a paid run will cost before running it.
 - Changing the embedding model, loader or splitter requires `indexer --reset`.
 - Pin exact versions in `requirements.txt`.
-- Never print, copy or commit `.env`; use `.env.example` to document new settings.
+- **No invented data or demo users on the public site**, and no feature that only looks as if it works.
+- Never print, copy or commit `.env` or `.env.online`; use `.env.example` to document new settings.
 
 ## Working with this user
 
@@ -190,6 +213,7 @@ in-memory collection, plain top-5 vector search, a hand-written team instruction
   Hurair Aamir and Husnain Asmat write the hidden test questions. Supervisor: Sir Sqlain Majeed.
 - He is early in his AI journey and has **no frontend experience**. Explain in simple words with
   everyday examples; after each piece of code, say briefly what it does, why, and how.
+- **Explain every new concept, library or larger change first and wait for a yes.** Nothing enters the project unknown to Amanat.
 - Working method per concept: learn it → check understanding → implement in TeamMind → measure →
   move on without getting stuck. Claude writes the code; he reviews, debugs, tests and pushes.
 - **Never commit or push.** After each change give the full git commands to run himself:
@@ -201,5 +225,6 @@ in-memory collection, plain top-5 vector search, a hand-written team instruction
   editors on a file before a big edit if in doubt.
 - Goal: an elite, portfolio-level FYP that strengthens MS in AI applications abroad — favour
   clean code, real measurements and clear documentation over shortcuts.
+- Add files to Git by name, never `git add .`: the planning PDFs hold phone numbers and student IDs, and the repository is public.
 - `TeamMind Docs/` (dataset v1.1 source + README), `_backup_v1.0/` and the root PDFs are local
   planning material, not code; never ingest or commit them.
