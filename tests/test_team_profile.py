@@ -60,7 +60,7 @@ def boss():
 def colleague(admin, team: str, role: str = "member") -> dict[str, str]:
     """Someone else in the same organization."""
     person = accounts.NewPerson(name="Colleague", email=f"{token_hex(4)}@gmail.com", google_sub=token_hex(8), owns_email=True)
-    people.invite(user_of(admin), person.email, team, role)
+    people.invite(user_of(admin), person.email, team, role, "1.1.1.1")
     return login_of(accounts.join_organization(person, accounts.invitations_for(person)[0]["id"], token_hex(4)))
 
 

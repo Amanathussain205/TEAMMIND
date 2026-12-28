@@ -12,8 +12,8 @@ const RESEND_SECONDS = 45
 const nextFor = (person: Welcome): AccountStep => person.invitations.length ? 'invited' : 'create'
 
 /** Prove an email, by code or with Google. People with an account are in; new ones join or create an organization. */
-export function Account({ start, welcome, room, ways, onIn, onClose }: {
-  start: 'login' | 'join'; welcome?: Welcome; room?: TeamId; ways: Ways; onIn: (user: User) => void; onClose: () => void
+export function Account({ start, welcome, invited, room, ways, onIn, onClose }: {
+  start: 'login' | 'join'; welcome?: Welcome; invited?: boolean; room?: TeamId; ways: Ways; onIn: (user: User) => void; onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [step, setStep] = useState<AccountStep>(welcome ? nextFor(welcome) : start)
@@ -84,7 +84,7 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
   )
   const first = step === 'login' || step === 'join'
   const hello = person?.name ? `Welcome, ${person.name}` : 'Welcome to TeamMind'
-  const title = { login: 'Welcome back', join: 'Create your account', code: sent ? 'Check your email' : 'Enter your code', invited: hello, create: hello }[step]
+  const title = { login: invited ? 'Join your team' : 'Welcome back', join: 'Create your account', code: sent ? 'Check your email' : 'Enter your code', invited: hello, create: hello }[step]
   const tint = step === 'invited' ? TEAMS[person!.invitations[0].team_id].c : step === 'login' ? '#f6f3ec' : TEAMS[team].c
 
   return (
@@ -119,6 +119,7 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
         </>}
 
         {first && <>
+          {invited && <p className="mut">Log in with the email address that was invited. Then you can join.</p>}
           {ways.google && <a className="btn google" href={ways.google}><GoogleMark />Continue with Google</a>}
           {ways.google && ways.email && <p className="or"><span>or with email</span></p>}
           {ways.email && <div>
@@ -137,7 +138,7 @@ export function Account({ start, welcome, room, ways, onIn, onClose }: {
           <button type="button" className="link" disabled={busy || wait > 0} onClick={askForCode}>{wait > 0 ? `New code in ${wait}s` : 'Send a new code'}</button>
           <button type="button" className="link" onClick={() => go(start)}>Change the email address</button>
         </div>}
-        {step === 'login' && (ways.email || ways.google) && <p className="swap">New here? <button type="button" className="link" onClick={() => go('join')}>Create an account</button></p>}
+        {step === 'login' && !invited && (ways.email || ways.google) && <p className="swap">New here? <button type="button" className="link" onClick={() => go('join')}>Create an account</button></p>}
         {step === 'join' && <p className="swap">Already have an account? <button type="button" className="link" onClick={() => go('login')}>Log in</button></p>}
         {step === 'create' && (person!.invitations.length
           ? <button type="button" className="link" onClick={() => go('invited')}>Back to the invitation</button>

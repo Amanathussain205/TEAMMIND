@@ -61,6 +61,19 @@ def limit_emails(address: str, email: str) -> None:
     _add("mail-site", 1, 400, later)  # Gmail itself stops at about 500 a day
 
 
+def limit_invitations(address: str, space: str, email: str) -> None:
+    """Before an invitation is emailed. Anyone can create an organization, so without this an admin could use TeamMind
+    to send emails to strangers. Invitations also leave most of the day's emails for the login codes."""
+    message = "No more invitations can be emailed today."
+    _add_all([
+        (_private("invite-to", email), 3, message),
+        (f"invite-space:{space}", 30, message),
+        (_private("invite-from", address), 40, message),
+        ("invite-site", 100, message),
+        ("mail-site", 400, message),
+    ], 1)
+
+
 def limit_accounts(address: str) -> None:
     _add(_private("accounts", address), 1, 20, "Too many new accounts from your network today.")
 

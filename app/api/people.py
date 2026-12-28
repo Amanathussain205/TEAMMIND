@@ -3,7 +3,8 @@
     GET    /people                    everyone; open invitations only for an admin
     GET    /people/history            who changed what: people for everyone, a team's work for that team
     PATCH  /people/organization       a new name for the organization        (admin)
-    POST   /people/invitations        invite an email address to a team      (admin)
+    POST   /people/invitations        invite an email address to a team, and email the person  (admin)
+    GET    /people/invited            invitations you cannot use, because your email already has this account
     DELETE /people/invitations/{id}   cancel an invitation                   (admin)
     PATCH  /people/{user_id}          change someone's team and role         (admin)
     DELETE /people/{user_id}          remove someone                         (admin)
@@ -17,10 +18,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.accounts import Body, Email, Name, Team, demo_only
-from app.api.auth import CurrentUser, TokenResponse
+from app.api.auth import CurrentUser, TokenResponse, address_of
 from app.core import audit, people
 from app.core.auth import create_access_token
 from app.retrieval.live_index import forget
@@ -74,10 +75,15 @@ def rename(body: NewName, user: CurrentUser) -> None:
 
 
 @router.post("/people/invitations", status_code=201)
-def invite(body: Invitation, user: CurrentUser) -> dict:
+def invite(body: Invitation, user: CurrentUser, request: Request) -> dict:
     with rules():
-        people.invite(user, body.email, body.team_id, body.role)
-    return people.overview(user)
+        emailed = people.invite(user, body.email, body.team_id, body.role, address_of(request))
+    return {**people.overview(user), "emailed": emailed}
+
+
+@router.get("/people/invited")
+def invited(user: CurrentUser) -> list[dict]:
+    return people.unusable_invitations(user)
 
 
 @router.delete("/people/invitations/{invitation_id}", status_code=204)

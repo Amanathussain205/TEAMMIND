@@ -282,9 +282,13 @@ same account. Only the demo users on this PC have passwords.
 A person without an account then gets a place in one of two ways
 ([app/core/accounts.py](../app/core/accounts.py)):
 
-- **An invitation.** An admin keeps a place for one email address, with a team and a role. No email is sent: only
-  the person who can log in with that address sees the invitation. It works once and for 14 days. With Google it
+- **An invitation.** An admin keeps a place for one email address, with a team and a role. The person
+  gets an email with a link to the login window ([invitation_email.py](../app/core/invitation_email.py)). The link holds no
+  secret: only someone who can log in with that address can use the invitation. It works once and for 14 days. With Google it
   needs a Gmail or Workspace address, because only there Google is sure who owns the mailbox today.
+  If the address already has an account in another organization, the email and a notice after login say so. The admin is
+  not told, because that is private. The names in the email are typed by strangers, so a name that looks like a link is
+  left out, and the number of invitation emails is limited.
 - **A new organization.** Its creator becomes admin, and lead of the team they pick.
 
 After that only an admin can change someone's team or role, on the **People** page
@@ -706,7 +710,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 447 checks in a few minutes. They are the project's safety net: after any change,
+`pytest` runs 453 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -727,7 +731,7 @@ they show whether something broke.
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
 | [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
 | [test_accounts.py](../tests/test_accounts.py) | An account exists only after a proven email and a place in an organization; a code works once, expires, allows five tries and never reveals who has an account; forged Google answers are refused; accounts are private, limited and exist only on the public site |
-| [test_people.py](../tests/test_people.py) | An invitation works once, for 14 days and only for its own email; members and leads cannot manage people, and an admin has no power in another organization; a move ends the old login; a team shares its documents and nobody else sees them; there is always an admin |
+| [test_people.py](../tests/test_people.py) | An invitation works once, for 14 days and only for its own email; the email to an invited person holds no secret, no stranger's link and is limited; members and leads cannot manage people, and an admin has no power in another organization; a move ends the old login; a team shares its documents and nobody else sees them; there is always an admin |
 | [test_migrations.py](../tests/test_migrations.py) | The migrations build exactly the tables the code expects; an old account becomes admin of its own organization and keeps its documents; a new person starts without power |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |
 | [test_shared_work.py](../tests/test_shared_work.py) | Only the adder or the lead changes a document; only a lead answers another team, never their own question; a reworded secret brings a warning; hidden instructions are left out and normal text stays; the change history is complete and private to its readers; an action that costs too much counts nothing (fake AI, so free) |

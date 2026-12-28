@@ -4,6 +4,7 @@ import { messageOf, RoomContext, type Room, type View } from './context'
 import { Confirm, type Question } from './Dialogs'
 import { Finder } from './Finder'
 import { Icon } from './icons'
+import { Invited } from './Invited'
 import { Reader, type ReadRequest } from './Reader'
 import { SignIn } from './SignIn'
 import { TEAMS, others, vars } from './teams'
@@ -145,6 +146,7 @@ function TeamRoom({ user, personal, onMove, onLeave }: { user: User; personal: b
         ))}
         {finding && <Finder pages={pages} chats={chats} onPage={room.go} onChat={room.openChat} onRead={room.read} onAsk={room.ask} onClose={() => setFinding(false)} />}
         {reading && <Reader request={reading} onClose={() => setReading(null)} />}
+        {personal && <Invited mine={user.organization} />}
         {question && <Confirm question={question} onClose={() => setQuestion(null)} />}
       </div>
       <div id="toast" role="status" className={message ? 'on' : ''}>{message}</div>

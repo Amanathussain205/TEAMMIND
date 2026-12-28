@@ -14,6 +14,9 @@ export interface Welcome {
   invitations: { id: string; organization: string; invited_by: string; team_id: TeamId; role: Role }[]
 }
 
+/** Another organization invited this email, but it already has this account. */
+export interface UnusableInvitation { id: string; organization: string; invited_by: string; team_id: TeamId }
+
 export interface Person { user_id: string; name: string; email: string; team_id: TeamId; role: Role; is_admin: boolean }
 export interface People {
   organization: string

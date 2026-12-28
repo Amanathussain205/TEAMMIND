@@ -1,4 +1,4 @@
-"""Sends the sign-up emails through a Gmail account (SMTP with an app password).
+"""Sends the codes and invitations through a Gmail account (SMTP with an app password).
 
 On this computer it also works without a mail account: the email is shown in the terminal instead.
 """
@@ -25,10 +25,11 @@ def mail_ready() -> bool:
     return mail_connected() or settings.is_local
 
 
-def send_mail(to: str, subject: str, text: str) -> None:
+def send_mail(to: str, subject: str, text: str, html: str | None = None) -> None:
+    """`html` is a nicer version of the same text; mail programs that cannot show it use the text."""
     if not mail_connected():
         if not settings.is_local:
-            raise MailError("Sign-up by email is not available right now")
+            raise MailError("Emails are not available right now")
         log.warning("No mail account is set (SMTP_USER), so this email is only shown here.\nTo: %s\n%s\n\n%s", to, subject, text)
         return
     message = EmailMessage()
@@ -36,6 +37,8 @@ def send_mail(to: str, subject: str, text: str) -> None:
     message["To"] = to
     message["Subject"] = subject
     message.set_content(text)
+    if html:
+        message.add_alternative(html, subtype="html")
     try:
         with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15,
                               context=ssl.create_default_context()) as server:

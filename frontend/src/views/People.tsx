@@ -39,9 +39,10 @@ export function People() {
           const form = event.currentTarget
           const { email, team, role } = Object.fromEntries(new FormData(form))
           run(async () => {
-            set(await post<Everyone>('/people/invitations', { email, team_id: team, role }))
+            const { emailed, ...everyone } = await post<Everyone & { emailed: boolean }>('/people/invitations', { email, team_id: team, role })
+            set(everyone)
             form.reset()
-            room.toast('The place is kept. Now tell them to open TeamMind: no email is sent')
+            room.toast(emailed ? 'Invited. An email with a login link is on its way' : 'The place is kept, but no email was sent. Please tell them yourself')
           })
         }}>
           <div><label htmlFor="email">Email of the person</label><input className="f" id="email" name="email" type="email" required maxLength={254} autoComplete="off" /></div>
@@ -49,7 +50,7 @@ export function People() {
           <div><label htmlFor="role">Role</label><RoleSelect id="role" /></div>
           <button className="btn go" disabled={busy}>Invite</button>
         </form>
-        <p className="mut sm">Any email address works. If it isn’t a Google address, the person logs in with a code by email. Someone who already uses TeamMind must first delete their old account.</p>
+        <p className="mut sm">We email the person a link to log in. An invitation works only for an email address that has no TeamMind account yet. For privacy, we can’t tell you whether an address has one.</p>
         {missing.length > 0 && <p className="problem">{missing.map(id => TEAMS[id].name).join(' and ')} {missing.length === 1 ? 'has' : 'have'} no team lead yet.</p>}
       </>}
       <ul className="pane docs people">
@@ -63,7 +64,7 @@ export function People() {
           </li>))}
         {data.invitations.map(i => (
           <li key={i.id}>
-            <div className="who"><b>{i.email}</b><p>Invited until {niceDate(i.expires_on)}. Tell them to open TeamMind and continue with Google.</p></div>
+            <div className="who"><b>{i.email}</b><p>Invited until {niceDate(i.expires_on)}. They join by logging in with this address.</p></div>
             <span className="st">Waiting</span>
             {i.role === 'lead' && <span className="st">Team lead</span>}
             <TeamTag team={i.team_id} />

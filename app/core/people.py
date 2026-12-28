@@ -5,6 +5,7 @@ organization. Two admins who click at the same moment therefore cannot leave it 
 team two leads. A person's team and role are read from the database on every request, so a change works at once.
 """
 
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -17,7 +18,11 @@ from app.core.auth import User, find_user
 from app.core.database import (LEAD, AccountRow, AuditRow, ConversationRow, DecisionRow, DocumentChunkRow, GapRow, InsightRow, InvitationRow,
                                MessageRow, OrganizationRow, PreferenceRow, RequestRow, SignupRow, TeamProfileRow, UserRow,
                                get_session)
+from app.core.invitation_email import write_invitation
+from app.core.limits import LimitReached, limit_invitations
+from app.core.mail import MailError, mail_connected, send_mail
 
+log = logging.getLogger(__name__)
 INVITATION_DAYS = 14
 MAX_PEOPLE = 30  # with open invitations
 
@@ -93,9 +98,10 @@ def rename(user: User, name: str) -> None:
         session.commit()
 
 
-def invite(user: User, email: str, team_id: str, role: str) -> None:
-    """Keep a place for this email. A second invitation replaces the first.
+def invite(user: User, email: str, team_id: str, role: str, address: str) -> bool:
+    """Keep a place for this email and tell the person. A second invitation replaces the first.
 
+    Returns whether the email went out. The place counts either way, so a mail problem never loses an invitation.
     The admin is not told when the email already has an account in another organization: that is private.
     """
     with get_session() as session:
@@ -104,7 +110,7 @@ def invite(user: User, email: str, team_id: str, role: str) -> None:
         session.execute(delete(InvitationRow).where(InvitationRow.space == user.space,
                                                     (InvitationRow.email == email) | (InvitationRow.expires_at < now)))
         if session.scalar(select(AccountRow.user_id).where(AccountRow.space == user.space, AccountRow.email == email)):
-            raise PeopleError("This person is already in your organization")
+            raise PeopleError("This person is already in your organization. You can change their team in the list below.")
         people, waiting = (session.scalar(select(func.count()).select_from(table).where(table.space == user.space))
                            for table in (AccountRow, InvitationRow))
         if people + waiting >= MAX_PEOPLE:
@@ -119,7 +125,38 @@ def invite(user: User, email: str, team_id: str, role: str) -> None:
                                   invited_by=user.name, expires_at=now + timedelta(days=INVITATION_DAYS)))
         # Everyone reads this line, so it does not name the invited address.
         record(session, user, f"invited someone to {TEAM_NAMES[team_id]} as {_role(role)}")
+        organization = session.get(OrganizationRow, user.space).name
+        has_account = session.scalar(select(AccountRow.user_id).where(AccountRow.email == email)) is not None
         session.commit()
+    # After the commit: a slow mail server must not hold the lock on the organization.
+    message = write_invitation(email=email, invited_by=user.name, organization=organization, team=TEAM_NAMES[team_id],
+                               role="the team lead" if role == LEAD else "a member", until=(now + timedelta(days=INVITATION_DAYS)).date(),
+                               has_account=has_account)
+    try:
+        limit_invitations(address, user.space, email)
+        send_mail(email, message.subject, message.text, message.html)
+    except (LimitReached, MailError) as error:
+        log.warning("Invitation not emailed: %s", error)
+        return False
+    return mail_connected()  # on a developer's PC the email is only shown in the terminal
+
+
+def unusable_invitations(user: User) -> list[dict]:
+    """Invitations of other organizations that this person cannot use, because their email already has this account.
+
+    Someone who came with a Google address that Google does not run may not own the mailbox any more, so they learn
+    nothing here (as in `invitations_for`).
+    """
+    with get_session() as session:
+        account = session.get(AccountRow, user.user_id)
+        if account is None or (account.google_sub and not account.email.endswith("@gmail.com")):
+            return []
+        rows = session.execute(
+            select(InvitationRow, OrganizationRow.name).join(OrganizationRow, OrganizationRow.space == InvitationRow.space)
+            .where(InvitationRow.email == account.email, InvitationRow.space != account.space,
+                   InvitationRow.expires_at > datetime.now(timezone.utc))
+            .order_by(InvitationRow.expires_at.desc())).all()
+        return [{"id": row.id, "organization": name, "invited_by": row.invited_by, "team_id": row.team_id} for row, name in rows]
 
 
 def cancel_invitation(user: User, invitation_id: str) -> None:

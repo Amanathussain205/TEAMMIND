@@ -12,6 +12,7 @@ from app.core.accounts import AccountError, NewPerson, create_organization, invi
 from app.core.auth import User, find_user
 from app.core.config import settings
 from app.core.database import AccountRow, Base, InvitationRow, get_session
+from app.core.mail import MailError
 from app.rag import chain
 from tests.helpers import clear_caches, client, events, login_of, make_docx, use_temporary_index
 
@@ -130,6 +131,71 @@ def test_an_account_elsewhere_is_not_revealed_and_cannot_be_pulled_over(abc):
     with pytest.raises(AccountError, match="already has an account"):
         join_organization(person, invitations_for(person)[0]["id"], "1.1.1.1")
     assert find_user(omar.user_id)[0].space == omar.space
+
+
+# ---- the email to an invited person ----
+
+@pytest.fixture
+def mailbox(monkeypatch) -> list[tuple[str, str, str, str]]:
+    sent: list[tuple[str, str, str, str]] = []
+    monkeypatch.setattr(people, "send_mail", lambda *message: sent.append(message))
+    monkeypatch.setattr(people, "mail_connected", lambda: True)
+    monkeypatch.setattr(settings, "public_url", "https://teammind.example")
+    return sent
+
+
+def test_an_invited_person_gets_an_email_with_a_link_to_the_login(mailbox):
+    assert invite(found("Amanat"), "Sara", "social").json()["emailed"] is True
+    (to, subject, text, html), = mailbox
+    assert to == "sara@gmail.com" and subject == "You are invited to the Social Media team on TeamMind"
+    for version in (text, html):
+        assert "Amanat has invited you to join the Social Media team of Amanat Ltd" in version
+        assert "https://teammind.example/#invited" in version and "sara@gmail.com" in version
+    link = text.split("Log in to TeamMind: ")[1].split()[0]
+    assert "sara" not in link  # no personal data and no secret in the address
+
+
+def test_an_unsent_email_does_not_lose_the_invitation(mailbox, monkeypatch):
+    def broken(*message):
+        raise MailError("no")
+    monkeypatch.setattr(people, "send_mail", broken)
+    answer = invite(found("Amanat"), "Sara").json()
+    assert answer["emailed"] is False and [i["email"] for i in answer["invitations"]] == ["sara@gmail.com"]
+
+
+def test_names_cannot_turn_the_email_into_advertising(mailbox):
+    admin = create_organization(proven("Visit evil.example now", email="eve@gmail.com"), "Prize at www.evil.example", "dev", "9.9.9.9")
+    invite(admin, "Sara")
+    assert not any("evil" in part for part in mailbox[0])
+    plain = create_organization(proven("Tom", email="tom@gmail.com"), "Fish & Chips", "dev", "9.9.9.9")
+    invite(plain, "Hina")
+    assert "Fish & Chips" in mailbox[1][2] and "Fish &amp; Chips" in mailbox[1][3]
+
+
+def test_the_number_of_invitation_emails_is_limited(mailbox):
+    amanat = found("Amanat")
+    assert [invite(amanat, "Sara").json()["emailed"] for _ in range(4)] == [True, True, True, False]
+    assert invite(amanat, "Bilal").json()["emailed"] is True  # another person is not affected
+    assert len(mailbox) == 4
+
+
+def test_only_the_invited_person_learns_that_their_email_is_taken(mailbox):
+    amanat, omar = found("Amanat"), found("Omar", "sales")
+    taken, free = invite(amanat, "Omar", "social").json(), invite(amanat, "Hina", "social").json()
+    assert taken["emailed"] == free["emailed"] and set(taken) == set(free)
+    assert "already has a TeamMind account" in mailbox[0][2] and "already has" not in mailbox[1][2]
+    notice, = client.get("/people/invited", headers=login_of(omar)).json()
+    assert (notice["organization"], notice["team_id"], notice["invited_by"]) == ("Amanat Ltd", "social", "Amanat")
+    assert find_user(omar.user_id)[0].team_id == "sales"  # nothing moved
+    assert client.get("/people/invited", headers=login_of(amanat)).json() == []
+    assert client.get("/people/invited").status_code == 401
+
+
+def test_someone_who_may_not_own_the_mailbox_gets_no_notice(mailbox):
+    omar = create_organization(proven("Omar", owns_email=False, email="omar@firm.example"), "Omar Ltd", "dev", "1.1.1.1")
+    client.post("/people/invitations", headers=login_of(found("Amanat")),
+                json={"email": "omar@firm.example", "team_id": "social", "role": "member"})
+    assert client.get("/people/invited", headers=login_of(omar)).json() == []
 
 
 # ---- rules, called directly without the website ----

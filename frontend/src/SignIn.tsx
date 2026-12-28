@@ -11,6 +11,10 @@ interface Options extends Partial<Ways> { accounts: boolean }
 let fromGoogle = location.hash.startsWith('#google') ? location.hash : ''
 if (fromGoogle) { session.clear(); history.replaceState(null, '', location.pathname) }
 
+// From the button in an invitation email: open the login window at once.
+let fromInvitation = location.hash === '#invited'
+if (fromInvitation) history.replaceState(null, '', location.pathname)
+
 /** The opening: three glass rooms. Every way in needs an account; a room only preselects the team. */
 export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) => void; note: string }) {
   const [options, setOptions] = useState<Options | null>(null)
@@ -18,7 +22,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
   const [problem, setProblem] = useState(note)
   const [busy, setBusy] = useState(false)
   const [flat, setFlat] = useState(false) // no 3D graphics: show the three doors instead
-  const [account, setAccount] = useState<{ start: 'login' | 'join'; welcome?: Welcome } | null>(null)
+  const [account, setAccount] = useState<{ start: 'login' | 'join'; welcome?: Welcome; invited?: boolean } | null>(fromInvitation ? { start: 'login', invited: true } : null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tags = useRef<HTMLElement>(null)
   const scene = useRef<{ leave: () => void; destroy: () => void } | null>(null)
@@ -29,6 +33,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
     if (fromGoogle === '#google') googleLogin().then(({ user, welcome }) => { if (user) onIn(user, true); else setAccount({ start: 'join', welcome }) }, error => setProblem(messageOf(error)))
     else if (fromGoogle) setProblem('Signing in with Google did not work. Please try again.')
     fromGoogle = ''
+    fromInvitation = false
   }, [])
   useEffect(() => {
     let gone = false
