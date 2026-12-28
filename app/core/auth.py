@@ -4,6 +4,8 @@ team_id always comes from the user's database row, never from the client. Passwo
 stored only as Argon2 hashes, which cannot be turned back into the password.
 """
 
+import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -58,6 +60,15 @@ def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
+def password_fits(password: str, password_hash: str) -> bool:
+    return _hasher.verify(password, password_hash)
+
+
+def _stamp(password_hash: str) -> str:
+    """A short fingerprint for the token. After a password change it no longer matches, so older logins end."""
+    return hmac.new(settings.jwt_secret.encode(), f"stamp:{password_hash}".encode(), hashlib.sha256).hexdigest()[:16]
+
+
 def find_user(user_id: str) -> tuple[User, str] | None:
     """The user and their password hash from the database, or None. Self-made accounts count only on the public site."""
     with get_session() as session:
@@ -74,17 +85,18 @@ def find_user(user_id: str) -> tuple[User, str] | None:
 
 
 def authenticate(username: str, password: str) -> User | None:
-    """Return the user if the username and password are correct, else None. Only the demo company's people have a password."""
+    """Return the user if the username and password are correct, else None. For the demo company; accounts use app/core/accounts.py."""
     found = find_user(username.strip().lower())
     user, password_hash = found or (None, _DUMMY_HASH)
     return user if _hasher.verify(password, password_hash) else None
 
 
 def create_access_token(user: User) -> str:
-    now = datetime.now(timezone.utc)
+    now, found = datetime.now(timezone.utc), find_user(user.user_id)
     payload = {
         "sub": user.user_id,
         "team_id": user.team_id,
+        "stamp": _stamp(found[1]) if found else "",
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
@@ -104,6 +116,8 @@ def user_from_token(token: str) -> User:
     # The team in the token must still match the user's team in the database.
     if found is None or payload.get("team_id") != found[0].team_id:
         raise InvalidToken("Unknown user or team mismatch")
+    if not hmac.compare_digest(str(payload.get("stamp", "")), _stamp(found[1])):
+        raise InvalidToken("The password was changed after this login")
     if settings.demo_login and not found[0].is_visitor:
         raise InvalidToken("Only self-made accounts can use the public site")
     return found[0]

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Account, type Ways } from './Account'
+import { Account, pageBeforeGoogle, type AccountStart, type Ways } from './Account'
 import { get, googleLogin, passwordLogin, session } from './api'
 import { messageOf } from './context'
 import { TEAM_IDS, TEAMS, vars } from './teams'
-import type { TeamId, User, Welcome } from './types'
+import type { TeamId, User } from './types'
 
 interface Options extends Partial<Ways> { accounts: boolean }
 
@@ -11,7 +11,7 @@ interface Options extends Partial<Ways> { accounts: boolean }
 let fromGoogle = location.hash.startsWith('#google') ? location.hash : ''
 if (fromGoogle) { session.clear(); history.replaceState(null, '', location.pathname) }
 
-// From the button in an invitation email: open the login window at once.
+// From the button in an invitation email: open the page to create an account at once.
 let fromInvitation = location.hash === '#invited'
 if (fromInvitation) history.replaceState(null, '', location.pathname)
 
@@ -22,7 +22,7 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
   const [problem, setProblem] = useState(note)
   const [busy, setBusy] = useState(false)
   const [flat, setFlat] = useState(false) // no 3D graphics: show the three doors instead
-  const [account, setAccount] = useState<{ start: 'login' | 'join'; welcome?: Welcome; invited?: boolean } | null>(fromInvitation ? { start: 'login', invited: true } : null)
+  const [account, setAccount] = useState<AccountStart | null>(fromInvitation ? { start: 'join', invited: true } : null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tags = useRef<HTMLElement>(null)
   const scene = useRef<{ leave: () => void; destroy: () => void } | null>(null)
@@ -30,8 +30,13 @@ export function SignIn({ onIn, note }: { onIn: (user: User, isPublic: boolean) =
 
   useEffect(() => { get<Options>('/auth/options').then(setOptions, error => setProblem(messageOf(error))) }, [])
   useEffect(() => {
-    if (fromGoogle === '#google') googleLogin().then(({ user, welcome }) => { if (user) onIn(user, true); else setAccount({ start: 'join', welcome }) }, error => setProblem(messageOf(error)))
-    else if (fromGoogle) setProblem('Signing in with Google did not work. Please try again.')
+    if (fromGoogle) {
+      const page = pageBeforeGoogle()
+      if (fromGoogle === '#google') googleLogin(page.start === 'join' ? 'signup' : 'login').then(
+        ({ user, welcome }) => { if (user) onIn(user, true); else setAccount({ ...page, welcome }) },
+        error => setAccount({ ...page, problem: messageOf(error) })) // the message belongs to the page they came from
+      else setAccount({ ...page, problem: 'Signing in with Google did not work. Please try again.' })
+    }
     fromGoogle = ''
     fromInvitation = false
   }, [])

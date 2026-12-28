@@ -48,7 +48,7 @@ submission / viva **May 2027**. A research write-up (paper / preprint) runs alon
 |---|---|---|
 | Nov 2026 | Basic RAG: loaders, splitter, Chroma, team retriever, chain, FastAPI + JWT, eval runner | Done, tagged `v0.1` (26 Nov) |
 | Dec 2026 | Advanced retrieval, LLM judge, `/documents/upload`, PostgreSQL, team profiles, freeze baselines (`v0.2`) | Judge + 4 search techniques done (14 Dec), upload and PostgreSQL done (16 Dec), draft profiles built (16 Dec). Profiles reviewed and approved (25 Dec). Profiles can go into the prompt, off because the style check failed twice (26 Dec: 6 wins, 5 losses, 4 ties; after improvements 9, 3, 3 on 15 new tasks, 10 wins needed). No third round in December. Baselines built, run and frozen (26 Dec): correct 0 of 49 Generic, 36 Instructed RAG, 43 TeamMind. Done, tagged `v0.2` |
-| 26–31 Dec 2026 | **Volume 1**: React website, public deployment with usage limits, accounts only and no demo company | **Done, live since 27 Dec at https://teammind-five.vercel.app** (Vercel + Neon, both free). Organizations with admin, team lead and member, invitations, requests between teams with lead approval, audit log, one Chroma collection per live team, versioned team profiles, Word, PDF and Markdown upload, login with a code by email or Google (28 Dec). Tested live with the real AI on 27 and 28 Dec. Still open: the supervisor's confirmation of the extra website features. **The RAG application is complete; next is the January agent** |
+| 26–31 Dec 2026 | **Volume 1**: React website, public deployment with usage limits, accounts only and no demo company | **Done, live since 27 Dec at https://teammind-five.vercel.app** (Vercel + Neon, both free). Organizations with admin, team lead and member, invitations, requests between teams with lead approval, audit log, one Chroma collection per live team, versioned team profiles, Word, PDF and Markdown upload, separate pages to create an account and to log in, with a password or Google (28 Dec). Tested live with the real AI on 27 and 28 Dec. Still open: the supervisor's confirmation of the extra website features. **The RAG application is complete; next is the January agent** |
 | Jan–Feb 2027 | January: one LangGraph agent (understand, search, write, check; at most two rounds), memory, written cross-team rules; repeat the style test for profiles. February: team tools, drafts that wait for approval, pilot evaluation, `v0.3` | Not started. Explain each part and get a yes before building it |
 | Mar 2027 | Supervisor, access rules, LLM guard, output check, Approvals page, `v1.0`; code freeze 31 Mar | Not started. Open question: may an answer inside the rules go out at once, or does the lead approve each one? |
 | Apr 2027 | Final evaluation: 35 questions per team, 50 attacks, 15 allowed cross-team questions, ablation study, Opus judge (`--final`), about 30 answers marked blind by two people | Not started |
@@ -144,8 +144,11 @@ every endpoint that costs money.
 builders need this mode. `DEMO_LOGIN=true` (the public site): no demo company, the retriever refuses `main`, nobody enters without an
 account. Pass `space=user.space` with every `team_id`; rows are filtered by owner or by space + team.
 
-**Accounts** (`app/core/accounts.py`, `google.py`, `mail.py`): login with a 6-digit code by email or with Google, **no passwords**.
-A code works once, for 10 minutes, with five tries, only in the browser that asked. The same answer goes to known and unknown addresses.
+**Accounts** (`app/core/accounts.py`, `google.py`, `mail.py`): two separate pages, "Create account" and "Log in", with email +
+password or Google. A 6-digit code proves the email once, and again for "Forgot password?"; it works once, for 10 minutes, with five tries,
+only in the browser that asked. A known email on "Create account" and an unknown one on "Log in" get the two texts Amanat chose
+(`EMAIL_IN_USE`, `NO_ACCOUNT`: do not reword); `limit_lookups` keeps that from being used to check lists of addresses.
+A token carries a stamp of the password hash, so a new password ends all older logins. No second organization and no switching.
 
 **Organizations and roles** (`people.py`): one email = one organization = one team. `accounts.role` is `member` or `lead`,
 `accounts.is_admin` manages people; both are read from the database on every request, never from the token. Only an admin moves

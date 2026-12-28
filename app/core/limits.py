@@ -61,6 +61,13 @@ def limit_emails(address: str, email: str) -> None:
     _add("mail-site", 1, 400, later)  # Gmail itself stops at about 500 a day
 
 
+def limit_lookups(address: str, told: bool) -> None:
+    """The two doors say whether an email has an account. So nobody can check a long list of addresses: call with
+    told=False before looking one up, for every address alike, and with told=True when the page is about to tell."""
+    key = _private(f"lookup{datetime.now().hour}", address)
+    _add(key, int(told), 10_000 if told else 19, "Too many tries. Please try again in an hour, or continue with Google.")
+
+
 def limit_invitations(address: str, space: str, email: str) -> None:
     """Before an invitation is emailed. Anyone can create an organization, so without this an admin could use TeamMind
     to send emails to strangers. Invitations also leave most of the day's emails for the login codes."""
@@ -80,10 +87,11 @@ def limit_accounts(address: str) -> None:
 
 def login_failures(address: str, username: str, failed: bool) -> None:
     """Call with failed=False before checking a password (stops after too many wrong ones this hour),
-    and with failed=True after a wrong one. Counted per person and address, so nobody can lock
-    someone else out from another network."""
+    and with failed=True after a wrong one. Counted per person and network, so nobody can easily
+    lock someone else out. The last counter stops guessing from many networks at once; Google and a new password still work."""
     hour = datetime.now().hour
-    for key, limit in ((_private(f"login{hour}", f"{address} {username}"), 10), (_private(f"login{hour}", address), 50)):
+    for key, limit in ((_private(f"login{hour}", f"{address} {username}"), 10), (_private(f"login{hour}", address), 50),
+                       (_private(f"login-all{hour}", username), 100)):
         if failed:
             _add(key, 1, 10_000, "")
         else:

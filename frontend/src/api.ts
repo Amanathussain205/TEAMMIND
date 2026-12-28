@@ -62,20 +62,25 @@ export async function passwordLogin(username: string, password: string): Promise
 interface Login { access_token: string; user: User }
 const keep = (login: Login): User => { session.set(login.access_token); return login.user }
 
-/** Emails a code. `verifyCode` needs the ID; `sent` is false when no mail account is connected (this PC). */
-export const sendCode = (email: string) => post<{ login_id: string; sent: boolean }>('/auth/email', { email })
+/** Emails a code. The next step needs the ID; `sent` is false when no mail account is connected (this PC). */
+type CodeSent = { login_id: string; sent: boolean }
+export const signUp = (email: string, password: string) => post<CodeSent>('/auth/signup', { email, password })
+export const forgotPassword = (email: string, password: string) => post<CodeSent>('/auth/password/code', { email, password })
 
-/** The user, or `welcome` for someone who has no account yet. The account comes with `join` or `createOrganization`. */
-export interface Proven { user?: User; welcome?: Welcome }
-type ProvenBody = Login | { welcome: Welcome }
-const proven = (body: ProvenBody): Proven => 'welcome' in body ? body : { user: keep(body) }
+/** The email of a new person is proven. The account comes with `join` or `createOrganization`. */
+export const verifySignUp = (loginId: string, code: string) => post<Welcome>('/auth/signup/verify', { login_id: loginId, code })
+export const setPassword = async (loginId: string, code: string, password: string) => keep(await post<Login>('/auth/password', { login_id: loginId, code, password }))
 
-export const verifyCode = async (loginId: string, code: string) => proven(await post<ProvenBody>('/auth/email/verify', { login_id: loginId, code }))
-export const googleLogin = async () => proven(await post<ProvenBody>('/auth/google'))
+/** The user, or `welcome` for a new person. The server refuses a new person on "Log in", and a known one on "Create account". */
+export async function googleLogin(page: 'login' | 'signup'): Promise<{ user?: User; welcome?: Welcome }> {
+  const body = await post<Login | { welcome: Welcome }>('/auth/google', { page })
+  return 'welcome' in body ? body : { user: keep(body) }
+}
 
-/** `person` is their own name, which only Google tells us by itself. */
-export const join = async (invitation: string, person?: string) => keep(await post<Login>('/auth/join', { invitation_id: invitation, person }))
-export const createOrganization = async (name: string, team: TeamId, person?: string) => keep(await post<Login>('/auth/organization', { name, team_id: team, person }))
+/** Their own name and password, only from people who did not come with Google. */
+export interface Own { person?: string; password?: string }
+export const join = async (invitation: string, own: Own) => keep(await post<Login>('/auth/join', { invitation_id: invitation, ...own }))
+export const createOrganization = async (name: string, team: TeamId, own: Own) => keep(await post<Login>('/auth/organization', { name, team_id: team, ...own }))
 
 /** Turns arriving bytes into complete lines; a line can be split over several network packets. */
 export async function* readLines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {

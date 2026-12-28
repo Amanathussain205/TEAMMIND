@@ -273,11 +273,19 @@ still matches the user's real team in the database, on every request.
 database on every request, never from the browser or the token. This is
 **role-based access control**: what you may do depends on your role, like a hotel card that opens one room.
 
-**Logging in without a password.** On the public site you type your email address and get a 6-digit code, or you
-continue with Google. The code is like a hotel's guard who calls your phone each time: there is no key to lose. It
-works once, for ten minutes, only in the browser that asked for it, and five wrong tries end it. The database keeps
-only a hash of it. Every address gets the same answer, so nobody can find out who has an account. Both ways open the
-same account. Only the demo users on this PC have passwords.
+**Two doors: "Create account" and "Log in".** On the public site a new person types a name, email address,
+organization and new password. A 6-digit code then proves the email, once. It works for ten minutes, only in the
+browser that asked for it, and five wrong tries end it. After that, email and password are enough. It is like a hotel:
+at the reception you show your passport one time, and then your key opens the door. "Forgot password?" goes back to the
+reception: a new code, a new password, and every older login ends. Continue with Google stands on both pages.
+
+Each door sends you to the other one if you are wrong there: a used email cannot create a second account, and an unknown
+email cannot log in. These messages say whether an email uses TeamMind, so after 20 of them in an hour a network gets no
+more answers, and after 10 wrong passwords a person has to wait.
+
+**How a new password ends older logins.** A token cannot be taken back, because the server does not keep a list of them.
+So each token carries a *stamp*, a short fingerprint made from the password's hash. The server compares it on every
+request. A new password has another hash, so the old stamps no longer fit.
 
 A person without an account then gets a place in one of two ways
 ([app/core/accounts.py](../app/core/accounts.py)):
@@ -327,8 +335,9 @@ send requests to:
 
 | Endpoint           | What it does                                         |
 | -------------------- | ------------------------------------------------------ |
-| `POST /auth/login` | demo company only: username + password → token      |
-| `POST /auth/email`, `/auth/email/verify` | public site only: get a code by email, and log in with it |
+| `POST /auth/login` | email (demo company: username) + password → token    |
+| `POST /auth/signup`, `/auth/signup/verify` | public site only: a new person gets a code by email, and proves the email with it |
+| `POST /auth/password/code`, `/auth/password` | public site only: "Forgot password?": get a code, and set a new password with it |
 | `GET /auth/google/start`, `POST /auth/google` | public site only: Continue with Google |
 | `POST /auth/join`, `/auth/organization` | public site only: use an invitation, or create an organization; both create the account |
 | `GET /people` and changes below `/people` | public site only: who is in which team; only an admin can invite, move, remove and rename |
@@ -710,7 +719,7 @@ The 6 answers still marked wrong are:
 
 ## 8. The automatic tests ([tests/](../tests/))
 
-`pytest` runs 453 checks in a few minutes. They are the project's safety net: after any change,
+`pytest` runs 463 checks in a few minutes. They are the project's safety net: after any change,
 they show whether something broke.
 
 
@@ -730,7 +739,7 @@ they show whether something broke.
 | [test_approve.py](../tests/test_approve.py)   | The reviewed profiles pass every check; a wrong quote, secret code, empty section or missing field stops the approval and saves nothing |
 | [test_profile_prompt.py](../tests/test_profile_prompt.py) | Only the approved profile of the user's own team reaches the prompt, without its quotes; switched off, the prompt does not change; a style win needs the same choice in both orders (fake AI, so free) |
 | [test_chats.py](../tests/test_chats.py) | A chat opens only for its owner; follow-ups are rewritten and a plain first question gets the exact evaluated prompt; the demo login, daily limits, voice and Word export behave (fake AI, so free) |
-| [test_accounts.py](../tests/test_accounts.py) | An account exists only after a proven email and a place in an organization; a code works once, expires, allows five tries and never reveals who has an account; forged Google answers are refused; accounts are private, limited and exist only on the public site |
+| [test_accounts.py](../tests/test_accounts.py) | An account exists only after a proven email and a place in an organization; each page refuses the wrong people with its own message; a code works once, expires and allows five tries; easy passwords, guessing and long lists of addresses are stopped; a new password ends older logins; forged Google answers are refused; accounts are private, limited and exist only on the public site |
 | [test_people.py](../tests/test_people.py) | An invitation works once, for 14 days and only for its own email; the email to an invited person holds no secret, no stranger's link and is limited; members and leads cannot manage people, and an admin has no power in another organization; a move ends the old login; a team shares its documents and nobody else sees them; there is always an admin |
 | [test_migrations.py](../tests/test_migrations.py) | The migrations build exactly the tables the code expects; an old account becomes admin of its own organization and keeps its documents; a new person starts without power |
 | [test_team_features.py](../tests/test_team_features.py) | Values without a real quote are thrown away; request drafts hold nothing confidential and a reply with a secret code is refused; gaps and requests stay inside the right teams (fake AI, so free) |

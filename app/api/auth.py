@@ -1,7 +1,7 @@
 """POST /auth/login -> JWT with user_id and team_id. GET /auth/me -> the current user.
 
 Usernames and passwords exist only for the demo company. On the public site (DEMO_LOGIN=true) its people do not
-exist, and everyone logs in with a code by email or with Google (app/api/accounts.py).
+exist, and only accounts can log in: with email and password here, or with Google (app/api/accounts.py).
 """
 
 from typing import Annotated
@@ -17,6 +17,7 @@ from app.core.auth import (
     create_access_token,
     user_from_token,
 )
+from app.core.accounts import NoAccount, WrongPassword, log_in
 from app.core.config import settings
 from app.core.google import google_ready
 from app.core.limits import login_failures
@@ -42,9 +43,15 @@ def address_of(request: Request) -> str:
 
 @router.post("/login", response_model=TokenResponse)
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request) -> TokenResponse:
-    if settings.demo_login:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Log in with a code by email or with Google")
     username, address = form.username.strip().lower()[:254], address_of(request)
+    if settings.demo_login:
+        try:
+            user = log_in(username, form.password[:128], address)
+        except NoAccount as error:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+        except WrongPassword as error:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(error), headers=UNAUTHORIZED) from error
+        return TokenResponse(access_token=create_access_token(user), user=user)
     login_failures(address, username, failed=False)
     user = authenticate(username, form.password)
     if user is None:

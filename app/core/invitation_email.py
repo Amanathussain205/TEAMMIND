@@ -1,4 +1,4 @@
-"""The email an invited person gets: where they were invited, and a button that opens the login window.
+"""The email an invited person gets: where they were invited, and a button that opens the page to create an account.
 
 The person's and the organization's name are typed by strangers, and this email is sent in our name to anyone they
 choose. So a name that looks like a link or an address is left out, the subject holds no name at all, and the HTML
@@ -32,7 +32,7 @@ def write_invitation(*, email: str, invited_by: str, organization: str, team: st
     the admin who invited them is never told."""
     who, where = _safe(invited_by, "An admin"), _safe(organization, "their organization")
     last_day = f"{until.day} {until:%B %Y}"
-    link = f"{settings.site_url}/#invited"
+    link = settings.site_url if has_account else f"{settings.site_url}/#invited"
     invitation = f"{who} has invited you to join the {team} team of {where} on TeamMind, as {role}."
     about = "TeamMind answers your team's questions from your team's own documents, and shows where each answer comes from."
     if has_account:
@@ -40,9 +40,9 @@ def write_invitation(*, email: str, invited_by: str, organization: str, team: st
                f"can belong to only one. To accept, ask {who if who != 'An admin' else 'the admin'} to invite another address of yours.")
         button = "Open TeamMind"
     else:
-        how = f"To accept, log in with this email address: {email}. You don't need a password. The invitation is open until {last_day}."
-        button = "Log in to TeamMind"
-    ignore = "If you did not expect this invitation, you can ignore this email. Nothing happens until you log in."
+        how = f"To accept, create your account with this email address: {email}. The invitation is open until {last_day}."
+        button = "Create your account"
+    ignore = "If you did not expect this invitation, you can ignore this email. Nothing happens until you create an account."
 
     text = f"Hello,\n\n{invitation}\n\n{about}\n\n{how}\n\n{button}: {link}\n\n{ignore}\n\nTeamMind\n"
     paragraph = '<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#2b2320">{}</p>'

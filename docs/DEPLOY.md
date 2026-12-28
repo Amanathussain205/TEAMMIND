@@ -75,7 +75,7 @@ an alert. If it only alerts, use prepaid credit with automatic recharge switched
 | `DB_SSLMODE` | `require` |
 | `DEMO_LOGIN` | not needed, the container sets it. If it is there, it must be `true` |
 | `PUBLIC_URL` | type **Config**, not Secret (Vercel refuses a secret whose name starts with `PUBLIC_`): the site's address, such as `https://teammind.vercel.app` (no slash at the end). Vercel shows it after the first deployment: add it then and redeploy |
-| `SMTP_USER`, `SMTP_PASSWORD` | from step 6; without them, logging in by email is hidden. **Without step 6 or 7 nobody can log in** |
+| `SMTP_USER`, `SMTP_PASSWORD` | from step 6; without them, the forms for email and password are hidden. **Without step 6 or 7 nobody can log in** |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 7; without them, the Google button is hidden |
 
 Leave everything else out: the defaults are right (100 paid questions a day for the whole site, 25 per
@@ -110,7 +110,8 @@ the site stops at 400.
 
 ### 8. Check before sharing the link
 
-0. Create an account with a code by email, and one with Google. Log out and in again. Check that the code arrives.
+0. Create an account with email and password, and one with Google. Check that the code arrives. Log out and in again, and try
+   "Forgot password?". A used email on "Create account" and an unknown one on "Log in" must show their messages.
 
 1. A new account must be empty: no documents, chats or suggestions. Add a file, ask about it, delete it.
 2. On **People**, invite a second Google account to Sales. Log in with it in a private window and join. Each side must

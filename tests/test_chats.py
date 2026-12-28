@@ -289,7 +289,7 @@ def test_nobody_enters_without_an_account(demo, monkeypatch):
 
 def test_public_demo_password_gives_no_unlimited_account(demo):
     body = {"username": "ayesha", "password": settings.demo_password}
-    assert client.post("/auth/login", data=body).status_code == 403
+    assert client.post("/auth/login", data=body).status_code == 404
 
 
 def test_two_visitors_never_see_each_other(demo, model):

@@ -128,7 +128,7 @@ def test_an_account_elsewhere_is_not_revealed_and_cannot_be_pulled_over(abc):
     omar = found("Omar")
     assert invite(abc["amanat"], "Omar").status_code == 201
     person = proven("Omar")
-    with pytest.raises(AccountError, match="already has an account"):
+    with pytest.raises(AccountError, match="already in use"):
         join_organization(person, invitations_for(person)[0]["id"], "1.1.1.1")
     assert find_user(omar.user_id)[0].space == omar.space
 
@@ -144,14 +144,14 @@ def mailbox(monkeypatch) -> list[tuple[str, str, str, str]]:
     return sent
 
 
-def test_an_invited_person_gets_an_email_with_a_link_to_the_login(mailbox):
+def test_an_invited_person_gets_an_email_with_a_link_to_create_an_account(mailbox):
     assert invite(found("Amanat"), "Sara", "social").json()["emailed"] is True
     (to, subject, text, html), = mailbox
     assert to == "sara@gmail.com" and subject == "You are invited to the Social Media team on TeamMind"
     for version in (text, html):
         assert "Amanat has invited you to join the Social Media team of Amanat Ltd" in version
         assert "https://teammind.example/#invited" in version and "sara@gmail.com" in version
-    link = text.split("Log in to TeamMind: ")[1].split()[0]
+    link = text.split("Create your account: ")[1].split()[0]
     assert "sara" not in link  # no personal data and no secret in the address
 
 
