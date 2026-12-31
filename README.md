@@ -9,6 +9,25 @@ a change history. The LangGraph agents, their tools and the supervisor are built
 
 **New here? Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**: a plain-language guide to how everything works.
 
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img alt="Every request passes the backend check (who, which team, which role) and then follows one of four paths: add a document, ask a question, ask another team, or build the team profile." src="docs/images/how-it-works-light.svg">
+</picture>
+
+This is what runs today. The agents, their tools and the supervisor come next:
+see [the finished system](docs/ARCHITECTURE.md#the-finished-system).
+
+**A closer look at path 2.** This is what happens between a question and its answer:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/question-to-answer-dark.svg">
+  <img alt="The question is searched by meaning and by exact words in the person's own team only. The results are merged, checked and reranked, and the 3 best documents are read. If they are close enough, the AI writes an answer with sources. Otherwise TeamMind says it does not have that information, and the question appears on the Gaps page." src="docs/images/question-to-answer-light.svg">
+</picture>
+
+In the demo company, every team also searches the company-wide `shared` documents.
+
 ## The plan and where we are
 
 The FYP proposal (November 20, 2026) is the contract. Its four modules, checked against the code on December 27, 2026:
