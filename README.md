@@ -1,5 +1,7 @@
 # TeamMind
 
+**[Open the live app](https://teammind-five.vercel.app)** · [How it works](docs/ARCHITECTURE.md) · [Design decisions](DECISIONS.md)
+
 **Secure, Profile-Aware Multi-Agent Assistants for Organizational Teams** (BS AI Final Year Project).
 Each team (Development, Sales, Social Media) gets its own assistant built from its own documents and its own
 way of working. The AI model itself is never trained, and team data is kept apart in code, not by asking the AI.
