@@ -240,3 +240,15 @@ fails correct answers in other words, so compare it only with other strict numbe
 
 Result file of the table: `eval/results/eval_2026-12-14_0153.json`. Full numbers and reasons are in
 [DECISIONS.md](DECISIONS.md); a plain-language walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Team
+
+Final Year Project, BS Artificial Intelligence, Superior University, Faisalabad Campus.
+
+| Member | Role |
+|---|---|
+| Hurair Aamir | Project leader; writes hidden test questions for the final evaluation |
+| [Amanat Hussain](https://github.com/Amanathussain205) | Design and development |
+| Husnain Asmat | Writes hidden test questions for the final evaluation |
+
+Supervisor: Sir Sqlain Majeed
